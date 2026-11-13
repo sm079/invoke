@@ -2829,12 +2829,14 @@ dependencies = [
 name = "invoke-run"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "base64",
  "invoke-core",
  "invoke-win",
  "regex",
  "tempfile",
  "thiserror 2.0.21",
+ "which",
 ]
 
 [[package]]
