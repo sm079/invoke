@@ -1,0 +1,9 @@
+# One-line commands that open things. A string is the target; a table can
+# add a title, a verb ("edit", "runas") or a group.
+
+doc = '~\Documents'
+dl  = '~\Downloads'
+sc  = { open = '~\Pictures\Screenshots', title = "Screenshots" }
+rp  = { open = '{vars.repos}', title = "Repos" }
+np  = { open = 'notepad.exe', title = "Notepad" }
+st  = { open = '{env.APPDATA}\Microsoft\Windows\Start Menu\Programs\Startup', title = "Startup folder" }

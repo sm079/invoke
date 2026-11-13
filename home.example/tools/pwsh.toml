@@ -1,0 +1,6 @@
+# Scripts get PowerShell 7 from your PATH. To have Invoke download and pin
+# its own copy instead, use:
+#   source = { github = "PowerShell/PowerShell", asset = "PowerShell-*-win-x64.zip" }
+#   exe    = "pwsh.exe"
+exe    = "pwsh"
+source = "system"

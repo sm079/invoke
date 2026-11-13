@@ -1,0 +1,5 @@
+{
+    "extractor": {
+        "filename": "{filename}.{extension}"
+    }
+}

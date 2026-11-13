@@ -15,6 +15,9 @@ invoke-run.workspace = true
 invoke-tools.workspace = true
 invoke-win.workspace = true
 anyhow.workspace = true
+arboard.workspace = true
+indexmap = "2"
+toml_edit.workspace = true
 clap.workspace = true
 regex.workspace = true
 

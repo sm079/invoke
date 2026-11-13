@@ -71,9 +71,9 @@ pub struct LockEntry {
     pub sha256: String,
     /// Path of the program inside the version folder.
     pub exe: String,
-    /// Version to go back to with `invoke tools rollback`.
+    /// What `invoke tools rollback` goes back to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub previous: Option<String>,
+    pub previous: Option<Box<LockEntry>>,
     /// Unix time of the last update check.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checked: Option<u64>,
@@ -146,7 +146,13 @@ fn expand_simple(s: &str, home_root: &Path, vars: &IndexMap<String, String>) -> 
 /// for `.ps1` files.
 pub fn resolve_runtime(name: &str, tools: &IndexMap<String, Tool>, lock: &Lock, home_root: &Path, vars: &IndexMap<String, String>) -> Result<PathBuf, String> {
     if let Some(t) = tools.get(name) {
-        return resolve(t, lock, home_root, vars);
+        let found = resolve(t, lock, home_root, vars);
+        if found.is_err() && name == "pwsh" {
+            if let Ok(p) = which::which("powershell") {
+                return Ok(p);
+            }
+        }
+        return found;
     }
     which::which(name).or_else(|e| {
         if name == "pwsh" { which::which("powershell") } else { Err(e) }

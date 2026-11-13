@@ -1,0 +1,3 @@
+exe    = '*\bin\ffmpeg.exe'                      # path inside the downloaded archive
+source = { github = "BtbN/FFmpeg-Builds", asset = "ffmpeg-n*-win64-gpl-[0-9]*.zip" }
+update = "monthly"

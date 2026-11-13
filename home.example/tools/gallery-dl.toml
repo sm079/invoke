@@ -1,0 +1,6 @@
+exe      = "gallery-dl.exe"
+source   = { github = "mikf/gallery-dl", asset = "gallery-dl.exe" }
+update   = "weekly"
+args     = ["--config-ignore", "--config", '{home}\tools\gallery-dl.json']
+count    = '^[A-Za-z]:\\'                       # gallery-dl prints each saved file's path
+parallel = 1                                     # one at a time to stay under rate limits

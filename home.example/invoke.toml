@@ -1,0 +1,27 @@
+# Invoke settings. Commands live in commands\, programs in tools\,
+# one-line shortcuts in aliases.toml.
+
+[palette]
+hotkey = "Alt+C"
+theme = "system"                     # system, dark or light
+
+[vars]
+repos       = '~\Repos'
+music       = '~\Music'
+media   = '~\Pictures\Media'
+browser     = "firefox"              # where gallery-dl reads cookies from
+default_dir = '~\Documents'          # folder for commands with no folder of their own
+
+[env]
+remove = []                          # variables stripped from every process Invoke starts
+
+[scripts]
+ps1 = "pwsh"                         # tool that runs .ps1 scripts (falls back to Windows PowerShell)
+py  = "uv"                           # tool that runs .py scripts
+
+[hotkeys]
+"Ctrl+Space" = "window.topmost"
+"Ctrl+Win+=" = "window.opacity +10%"
+"Ctrl+Win+-" = "window.opacity -10%"
+# "Alt+LButton" = "mouse.right-click"  # Alt+click as right-click
+# "Ctrl+Alt+M"  = "dl"                 # any input works as a hotkey target

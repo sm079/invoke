@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RRF_RT_ANY, RegDeleteKeyValueW, RegGetValueW,
+    HKEY_CURRENT_USER, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RRF_RT_ANY, RegDeleteKeyValueW, RegGetValueW,
     RegSetKeyValueW,
 };
 use windows::core::HSTRING;
@@ -28,8 +28,16 @@ pub fn read_dword(subkey: &str, name: &str) -> Option<u32> {
 }
 
 pub fn read_string(subkey: &str, name: &str) -> Option<String> {
+    read_string_flags(subkey, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ)
+}
+
+/// The value as stored, without expanding `%VARIABLES%`.
+pub fn read_string_raw(subkey: &str, name: &str) -> Option<String> {
+    read_string_flags(subkey, name, RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND)
+}
+
+fn read_string_flags(subkey: &str, name: &str, flags: windows::Win32::System::Registry::REG_ROUTINE_FLAGS) -> Option<String> {
     let mut size = 0u32;
-    let flags = RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ;
     unsafe {
         let r = RegGetValueW(HKEY_CURRENT_USER, &HSTRING::from(subkey), &HSTRING::from(name), flags, None, None, Some(&mut size));
         if r != ERROR_SUCCESS || size == 0 {
@@ -111,4 +119,29 @@ fn expand_env(s: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Add `dir` to the user's PATH (HKCU\Environment) and tell running
+/// programs. Returns false if it was already there.
+pub fn add_to_user_path(dir: &std::path::Path) -> Result<bool, String> {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::Registry::REG_EXPAND_SZ;
+    use windows::Win32::UI::WindowsAndMessaging::{HWND_BROADCAST, SMTO_ABORTIFHUNG, SendMessageTimeoutW, WM_SETTINGCHANGE};
+    let dir_s = dir.to_string_lossy().to_string();
+    let current = read_string_raw("Environment", "Path").unwrap_or_default();
+    let trim = |s: &str| s.trim().trim_end_matches(['\\', '/']).to_string();
+    if current.split(';').any(|p| trim(p).eq_ignore_ascii_case(&trim(&dir_s))) {
+        return Ok(false);
+    }
+    let new = if current.is_empty() { dir_s } else { format!("{}{}{}", current.trim_end_matches(';'), ';', dir_s) };
+    let data: Vec<u16> = new.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let r = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from("Environment"), &HSTRING::from("Path"), REG_EXPAND_SZ.0, Some(data.as_ptr() as _), (data.len() * 2) as u32);
+        if r != ERROR_SUCCESS {
+            return Err(format!("Registry error {}", r.0));
+        }
+        let env: Vec<u16> = crate::wide("Environment");
+        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(env.as_ptr() as isize), SMTO_ABORTIFHUNG, 2000, None);
+    }
+    Ok(true)
 }

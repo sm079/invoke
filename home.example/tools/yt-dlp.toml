@@ -1,0 +1,7 @@
+exe      = "yt-dlp.exe"
+source   = { github = "yt-dlp/yt-dlp", asset = "yt-dlp.exe" }
+update   = "weekly"                              # sites change often; old builds stop working
+needs    = ["ffmpeg"]                            # for -x and --embed-thumbnail
+args     = ["--ignore-config", "--config-locations", '{home}\tools\yt-dlp.conf', "--newline"]
+progress = '^\[download\]\s+(?<pct>[\d.]+)%'     # --newline makes progress parseable line by line
+parallel = 2

@@ -1,0 +1,2 @@
+exe    = "git"
+source = "system"          # installed and updated elsewhere; Invoke only finds it

@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 invoke-core.workspace = true
+regex.workspace = true
 globset.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -14,7 +15,7 @@ sha2.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 toml_edit.workspace = true
-ureq.workspace = true
+ureq = { workspace = true, features = ["json"] }
 zip.workspace = true
 
 [dev-dependencies]

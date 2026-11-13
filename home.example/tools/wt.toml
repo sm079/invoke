@@ -1,0 +1,2 @@
+exe    = "wt"
+source = "system"          # installed and updated elsewhere; Invoke only finds it
