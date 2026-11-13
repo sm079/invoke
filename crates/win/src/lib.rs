@@ -7,6 +7,7 @@
 #![cfg(windows)]
 
 pub mod context;
+pub mod crash;
 pub mod creds;
 pub mod hotkey;
 pub mod ipc;

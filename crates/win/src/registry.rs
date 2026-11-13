@@ -153,3 +153,21 @@ pub fn add_to_user_path(dir: &std::path::Path) -> Result<bool, String> {
     }
     Ok(true)
 }
+
+/// A REG_BINARY value.
+pub fn read_binary(subkey: &str, name: &str) -> Option<Vec<u8>> {
+    use windows::Win32::System::Registry::RRF_RT_REG_BINARY;
+    let mut size = 0u32;
+    unsafe {
+        let (k, n) = (HSTRING::from(subkey), HSTRING::from(name));
+        if RegGetValueW(HKEY_CURRENT_USER, &k, &n, RRF_RT_REG_BINARY, None, None, Some(&mut size)) != ERROR_SUCCESS || size == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; size as usize];
+        if RegGetValueW(HKEY_CURRENT_USER, &k, &n, RRF_RT_REG_BINARY, None, Some(buf.as_mut_ptr() as _), Some(&mut size)) != ERROR_SUCCESS {
+            return None;
+        }
+        buf.truncate(size as usize);
+        Some(buf)
+    }
+}

@@ -96,6 +96,7 @@ pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
     if !home_dir.exists() {
         invoke_core::starter::write(&home_dir, false)?;
     }
+    invoke_win::crash::install(home_dir.join(".state").join("logs").join("crash.log"));
     let first = load(&home_dir);
     let ui = PaletteWindow::new()?;
     let notices = Notices::new(NoticeWindow::new()?);

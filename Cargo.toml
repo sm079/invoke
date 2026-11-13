@@ -45,6 +45,8 @@ features = [
   "Win32_System_Com",
   "Win32_System_Console",
   "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_Kernel",
   "Win32_System_JobObjects",
   "Win32_System_LibraryLoader",
   "Win32_System_Ole",
@@ -58,7 +60,6 @@ features = [
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",
   "Win32_UI_WindowsAndMessaging",
-  "UI_ViewManagement",
 ]
 
 [profile.release]
