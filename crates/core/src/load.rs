@@ -231,7 +231,10 @@ enum SourceRaw {
         #[serde(default)]
         tag: Option<String>,
     },
-    Url { url: String, sha256: String },
+    Url {
+        url: String,
+        sha256: String,
+    },
 }
 
 impl Default for SourceRaw {

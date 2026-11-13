@@ -66,6 +66,12 @@ impl Parser {
                     self.progress = parse_progress(rest).or(self.progress);
                     Effect::None
                 }
+                "count" => {
+                    if let Ok(n) = rest.parse() {
+                        self.count = n;
+                    }
+                    Effect::None
+                }
                 "notice" => Effect::Notice(rest.to_string()),
                 "open" => Effect::Open(rest.to_string()),
                 "copy" => Effect::Copy(rest.to_string()),
@@ -124,6 +130,8 @@ mod tests {
         assert_eq!(p.feed("::invoke progress 3/4"), Effect::None);
         assert_eq!(p.progress, Some(0.75));
         assert_eq!(p.feed("::invoke notice Moved 3 files"), Effect::Notice("Moved 3 files".into()));
+        p.feed("::invoke count 12");
+        assert_eq!(p.count, 12);
         assert_eq!(p.feed("::invoke open D:\\old"), Effect::Open("D:\\old".into()));
     }
 }
