@@ -7,8 +7,8 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree, IDispatch, IServiceProvider};
 use windows::Win32::System::Variant::{VARIANT, VT_I4};
 use windows::Win32::UI::Shell::{
-    CSIDL_DESKTOP, IFolderView, IFolderView2, IShellBrowser, IShellItem, IShellWindows, SID_STopLevelBrowser,
-    SIGDN_FILESYSPATH, SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows,
+    CSIDL_DESKTOP, IFolderView, IFolderView2, IShellBrowser, IShellItem, IShellWindows, SID_STopLevelBrowser, SIGDN_FILESYSPATH,
+    SWC_DESKTOP, SWFO_NEEDDISPATCH, ShellWindows,
 };
 use windows::Win32::UI::WindowsAndMessaging::{FindWindowExW, GA_ROOT, GetAncestor};
 use windows::core::{Interface, PCWSTR, w};
@@ -84,13 +84,13 @@ unsafe fn folder_and_selection(browser: &IShellBrowser) -> Option<(Option<PathBu
         let fv: IFolderView = view.cast().ok()?;
         let folder = fv.GetFolder::<IShellItem>().ok().and_then(|i| display_path(&i)).filter(|p| p.is_dir());
         let mut selection = Vec::new();
-        if let Ok(fv2) = view.cast::<IFolderView2>() {
-            if let Ok(items) = fv2.GetSelection(false) {
-                let n = items.GetCount().unwrap_or(0);
-                for i in 0..n.min(500) {
-                    if let Ok(item) = items.GetItemAt(i) {
-                        selection.extend(display_path(&item));
-                    }
+        if let Ok(fv2) = view.cast::<IFolderView2>()
+            && let Ok(items) = fv2.GetSelection(false)
+        {
+            let n = items.GetCount().unwrap_or(0);
+            for i in 0..n.min(500) {
+                if let Ok(item) = items.GetItemAt(i) {
+                    selection.extend(display_path(&item));
                 }
             }
         }

@@ -58,6 +58,7 @@ pub struct JobInfo {
 }
 
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // events are short-lived
 pub enum Event {
     Changed(JobInfo),
     Builtin { name: String, arg: String },
@@ -199,10 +200,8 @@ impl Inner {
             Err(StepError::Failed(m, code)) => (Status::Failed(m), code),
         };
         let ok = status == Status::Done;
-        if console {
-            if let Status::Failed(m) = &status {
-                eprintln!("invoke: {m}");
-            }
+        if console && let Status::Failed(m) = &status {
+            eprintln!("invoke: {m}");
         }
         self.update(state, |i| {
             i.status = status;
@@ -212,7 +211,10 @@ impl Inner {
         });
         let here = plan.base_env.iter().find(|(k, _)| k == "INVOKE_HERE").map(|(_, v)| v.clone()).filter(|v| !v.is_empty());
         if plan.name != ">" {
-            let _ = history::append(&self.data_dir, &Record { t: history::now(), name: plan.name.clone(), input: plan.input.clone(), here, ok: Some(ok) });
+            let _ = history::append(
+                &self.data_dir,
+                &Record { t: history::now(), name: plan.name.clone(), input: plan.input.clone(), here, ok: Some(ok) },
+            );
         }
         code
     }
@@ -261,7 +263,10 @@ impl Inner {
                             .status()
                             .map_err(|e| fail(format!("Couldn't start PowerShell: {e}")))?;
                         if !status.success() {
-                            return Err(StepError::Failed(format!("PowerShell exited with code {}", status.code().unwrap_or(1)), status.code().unwrap_or(1)));
+                            return Err(StepError::Failed(
+                                format!("PowerShell exited with code {}", status.code().unwrap_or(1)),
+                                status.code().unwrap_or(1),
+                            ));
                         }
                     } else {
                         let env = self.process_env(plan, &[], &[])?;
@@ -274,7 +279,12 @@ impl Inner {
         Ok(())
     }
 
-    fn process_env(&self, plan: &Plan, step_env: &[(String, invoke_core::plan::Arg)], extra: &[(String, String)]) -> Result<Vec<(String, String)>, StepError> {
+    fn process_env(
+        &self,
+        plan: &Plan,
+        step_env: &[(String, invoke_core::plan::Arg)],
+        extra: &[(String, String)],
+    ) -> Result<Vec<(String, String)>, StepError> {
         let mut env = plan.base_env.clone();
         for (k, a) in step_env {
             env.push((k.clone(), a.resolve(&*self.secret).map_err(|m| StepError::Failed(m, 1))?));
@@ -285,11 +295,8 @@ impl Inner {
 
     fn run_program(&self, plan: &Plan, r: &RunStep, state: &JobState, console: bool) -> Result<(), StepError> {
         let program = r.program.clone().map_err(|m| StepError::Failed(m, 127))?;
-        let args: Vec<String> = r
-            .all_args()
-            .map(|a| a.resolve(&*self.secret))
-            .collect::<Result<_, _>>()
-            .map_err(|m| StepError::Failed(m, 1))?;
+        let args: Vec<String> =
+            r.all_args().map(|a| a.resolve(&*self.secret)).collect::<Result<_, _>>().map_err(|m| StepError::Failed(m, 1))?;
         let dir = existing_dir(r.cwd.as_deref(), &plan.default_dir);
         let mut extra = Vec::new();
         if let Some(json) = &r.params_json {
@@ -360,16 +367,21 @@ impl Inner {
         *state.job_object.lock().unwrap() = job;
 
         let (tx, rx) = std::sync::mpsc::channel::<String>();
-        let readers: Vec<_> = [child.stdout.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>), child.stderr.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>)]
-            .into_iter()
-            .flatten()
-            .map(|reader| {
-                let tx = tx.clone();
-                std::thread::spawn(move || output::read_lines(reader, |line| {
+        let readers: Vec<_> = [
+            child.stdout.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
+            child.stderr.take().map(|s| Box::new(s) as Box<dyn std::io::Read + Send>),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|reader| {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                output::read_lines(reader, |line| {
                     let _ = tx.send(line);
-                }))
+                })
             })
-            .collect();
+        })
+        .collect();
         drop(tx);
 
         let mut last_emit = Instant::now();
@@ -566,7 +578,10 @@ mod tests {
     fn job_exit_code_log_and_progress() {
         let dir = tempfile::tempdir().unwrap();
         let (r, _) = runner(dir.path());
-        let id = r.start(plan_with(vec![Step::Run(cmd_step(&["/c", "echo 40% & echo ::invoke notice all good & exit 3"], Mode::Job))], dir.path()));
+        let id = r.start(plan_with(
+            vec![Step::Run(cmd_step(&["/c", "echo 40% & echo ::invoke notice all good & exit 3"], Mode::Job))],
+            dir.path(),
+        ));
         let j = wait(&r, id);
         assert_eq!(j.status, Status::Failed("cmd exited with code 3".into()));
         assert_eq!(j.progress, Some(0.4));

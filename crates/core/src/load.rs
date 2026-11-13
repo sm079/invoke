@@ -331,7 +331,7 @@ impl Scope<'_> {
         match raw {
             ArgRaw::Text(s) => Ok(ArgDef::One(self.template(&s)?)),
             ArgRaw::Cond(c) => {
-                if !self.locals.iter().any(|l| *l == c.if_) {
+                if !self.locals.contains(&c.if_) {
                     let hint = suggest(&c.if_, self.locals.iter().map(String::as_str));
                     return Err(format!("“if = \"{}\"”: no parameter called “{}”.{hint}", c.if_, c.if_));
                 }
@@ -500,7 +500,10 @@ fn load_tools(root: &Path, home: &mut Home, diags: &mut Vec<Diagnostic>) {
             Some(Ok(r)) => {
                 let names: Vec<&str> = r.capture_names().flatten().collect();
                 if !names.contains(&"pct") && !(names.contains(&"done") && names.contains(&"total")) {
-                    diags.push(err(line_hint(&text, "progress"), "progress needs a (?<pct>…) group, or (?<done>…) and (?<total>…) groups.".into()));
+                    diags.push(err(
+                        line_hint(&text, "progress"),
+                        "progress needs a (?<pct>…) group, or (?<done>…) and (?<total>…) groups.".into(),
+                    ));
                     ok = false;
                 }
                 Some(r)
@@ -551,7 +554,11 @@ fn load_tools(root: &Path, home: &mut Home, diags: &mut Vec<Diagnostic>) {
     for (tool, path, need) in needs {
         if !home.tools.contains_key(&need) {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
-            diags.push(Diagnostic::new(&path, line_hint(&text, "needs"), format!("{tool} needs “{need}”, but there's no tools\\{need}.toml.")));
+            diags.push(Diagnostic::new(
+                &path,
+                line_hint(&text, "needs"),
+                format!("{tool} needs “{need}”, but there's no tools\\{need}.toml."),
+            ));
         }
     }
 }
@@ -694,9 +701,9 @@ fn load_command(path: &Path, default_name: &str, group: &[String], dir: &Path, h
                 toml::Value::String(s) => Some(Value::Str(s)),
                 toml::Value::Integer(i) => Some(Value::Str(i.to_string())),
                 toml::Value::Boolean(b) => Some(Value::Bool(b)),
-                toml::Value::Array(items) => Some(Value::List(
-                    items.into_iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect(),
-                )),
+                toml::Value::Array(items) => {
+                    Some(Value::List(items.into_iter().map(|v| v.as_str().map(String::from).unwrap_or_else(|| v.to_string())).collect()))
+                }
                 other => Some(Value::Str(other.to_string())),
             };
         }
@@ -717,7 +724,11 @@ fn load_command(path: &Path, default_name: &str, group: &[String], dir: &Path, h
         if !last && (p.many || matches!(p.kind, ParamKind::Line | ParamKind::Text)) {
             diags.push(err(
                 line_hint(&text, &format!("params.{}", p.name)),
-                format!("{}: a {} parameter takes the rest of the input, so it has to be the last positional one.", p.name, if p.many { "many" } else { "line or text" }),
+                format!(
+                    "{}: a {} parameter takes the rest of the input, so it has to be the last positional one.",
+                    p.name,
+                    if p.many { "many" } else { "line or text" }
+                ),
             ));
         }
     }
@@ -806,11 +817,8 @@ fn load_command(path: &Path, default_name: &str, group: &[String], dir: &Path, h
         let secret_scope = Scope { vars: &home.vars, locals: locals.clone(), allow_secret: true, allow_context: true };
         let built: Result<StepDef, String> = (|| {
             let cwd = s.cwd.as_deref().map(|c| scope.template(c)).transpose()?;
-            let env = s
-                .env
-                .iter()
-                .map(|(k, v)| Ok((k.clone(), ArgDef::One(secret_scope.template(v)?))))
-                .collect::<Result<Vec<_>, String>>()?;
+            let env =
+                s.env.iter().map(|(k, v)| Ok((k.clone(), ArgDef::One(secret_scope.template(v)?)))).collect::<Result<Vec<_>, String>>()?;
             let mode = s.mode.unwrap_or_default();
             Ok(match action {
                 "run" => {
@@ -951,7 +959,11 @@ mod tests {
         let root = dir.path();
         write(root, "invoke.toml", "[vars]\nrepos = 'D:\\Repos'\nmusic = '{vars.repos}\\Music'\n");
         write(root, "aliases.toml", "rp = '{vars.repos}'\ncmo = { open = 'D:\\Apps\\ComfyUI\\output', title = \"ComfyUI output\" }\n");
-        write(root, "tools/yt-dlp.toml", "exe = \"yt-dlp.exe\"\nsource = { github = \"yt-dlp/yt-dlp\", asset = \"yt-dlp.exe\" }\nprogress = '(?<pct>[\\d.]+)%'\n");
+        write(
+            root,
+            "tools/yt-dlp.toml",
+            "exe = \"yt-dlp.exe\"\nsource = { github = \"yt-dlp/yt-dlp\", asset = \"yt-dlp.exe\" }\nprogress = '(?<pct>[\\d.]+)%'\n",
+        );
         write(
             root,
             "commands/media/dl.toml",

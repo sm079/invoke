@@ -61,11 +61,22 @@ impl Ranker {
 
         let pattern = Pattern::parse(word, CaseMatching::Ignore, Normalization::Smart);
         let lower = word.to_lowercase();
+        // Short input is almost always an alias being typed: when any name
+        // matches, ignore matches that are only in titles.
+        let short = word.chars().count() <= 3;
+        let any_name = short
+            && items
+                .iter()
+                .enumerate()
+                .any(|(i, it)| Some(i) != exact && pattern.score(Utf32Str::new(&it.name, &mut self.buf), &mut self.matcher).is_some());
         for (i, item) in items.iter().enumerate() {
             if Some(i) == exact {
                 continue;
             }
             let name_score = pattern.score(Utf32Str::new(&item.name, &mut self.buf), &mut self.matcher);
+            if any_name && name_score.is_none() {
+                continue;
+            }
             let title_score = pattern.score(Utf32Str::new(&item.title, &mut self.buf), &mut self.matcher);
             let base = match (name_score, title_score) {
                 (None, None) => continue,
@@ -75,11 +86,14 @@ impl Ranker {
             if item.name.to_lowercase().starts_with(&lower) {
                 score += 200;
             }
+            if item.kind == ItemKind::Builtin {
+                score -= 100;
+            }
             score += ((1.0 + usage.score(&item.name)).ln() * 40.0) as i64;
-            if let Some(h) = here {
-                if usage.used_here(&item.name, h) {
-                    score += 30;
-                }
+            if let Some(h) = here
+                && usage.used_here(&item.name, h)
+            {
+                score += 30;
             }
             let mut idx: Vec<u32> = Vec::new();
             if name_score.is_some() {
@@ -138,6 +152,16 @@ mod tests {
         let usage = Usage::from_records(&[rec("cml"), rec("cml"), rec("cml")], now);
         let hits = r.rank("cm", &items(), &usage, None, 10);
         assert_eq!(items()[hits[1].index].name, "cml");
+    }
+
+    #[test]
+    fn short_input_prefers_names() {
+        let mut r = Ranker::default();
+        let mut list = items();
+        list.push(Item { name: "invoke.reload".into(), title: "Reload commands".into(), group: "Invoke".into(), kind: ItemKind::Builtin });
+        let hits = r.rank("cm", &list, &Usage::default(), None, 10);
+        let names: Vec<&str> = hits.iter().map(|h| list[h.index].name.as_str()).collect();
+        assert!(!names.contains(&"invoke.reload"), "{names:?}");
     }
 
     #[test]

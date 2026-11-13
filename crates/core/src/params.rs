@@ -161,10 +161,7 @@ pub fn tokenize(s: &str) -> Vec<Token> {
 fn convert(p: &Param, raw: &str) -> Result<String, ParseError> {
     let invalid = |message: String| ParseError::Invalid { param: p.name.clone(), message };
     match p.kind {
-        ParamKind::Int => raw
-            .parse::<i64>()
-            .map(|n| n.to_string())
-            .map_err(|_| invalid(format!("“{raw}” isn't a whole number"))),
+        ParamKind::Int => raw.parse::<i64>().map(|n| n.to_string()).map_err(|_| invalid(format!("“{raw}” isn't a whole number"))),
         ParamKind::Url => {
             if looks_like_url(raw) {
                 Ok(raw.to_string())
@@ -180,11 +177,7 @@ fn convert(p: &Param, raw: &str) -> Result<String, ParseError> {
         },
         ParamKind::Path => {
             let path = expand_tilde(raw);
-            if p.exists && !std::path::Path::new(&path).exists() {
-                Err(invalid(format!("{raw} doesn't exist")))
-            } else {
-                Ok(path)
-            }
+            if p.exists && !std::path::Path::new(&path).exists() { Err(invalid(format!("{raw} doesn't exist"))) } else { Ok(path) }
         }
         ParamKind::Choice => p
             .values
@@ -219,12 +212,13 @@ pub fn parse(params: &[Param], rest: &str) -> Result<Args, ParseError> {
     while i < tokens.len() {
         let t = &tokens[i];
 
-        if !t.quoted && t.text == "--" {
-            if let Some(pt) = passthrough {
-                let rest: Vec<String> = tokens[i + 1..].iter().map(|t| t.text.clone()).collect();
-                args.insert(pt.name.clone(), Value::List(rest));
-                break;
-            }
+        if !t.quoted
+            && t.text == "--"
+            && let Some(pt) = passthrough
+        {
+            let rest: Vec<String> = tokens[i + 1..].iter().map(|t| t.text.clone()).collect();
+            args.insert(pt.name.clone(), Value::List(rest));
+            break;
         }
 
         if !t.quoted && t.text.len() > 2 && t.text.starts_with("--") {
@@ -233,9 +227,7 @@ pub fn parse(params: &[Param], rest: &str) -> Result<Args, ParseError> {
                 Some((k, v)) => (k, Some(v.to_string())),
                 None => (key, None),
             };
-            let Some(p) = params
-                .iter()
-                .find(|p| (p.kind == ParamKind::Flag || p.named) && p.option_name().eq_ignore_ascii_case(key))
+            let Some(p) = params.iter().find(|p| (p.kind == ParamKind::Flag || p.named) && p.option_name().eq_ignore_ascii_case(key))
             else {
                 return Err(ParseError::UnknownOption(t.text.clone()));
             };
@@ -279,11 +271,7 @@ pub fn parse(params: &[Param], rest: &str) -> Result<Args, ParseError> {
         match p.kind {
             ParamKind::Line | ParamKind::Text => {
                 let raw = &rest[t.start..];
-                let value = if p.kind == ParamKind::Line {
-                    crate::text::collapse_whitespace(raw)
-                } else {
-                    raw.trim_end().to_string()
-                };
+                let value = if p.kind == ParamKind::Line { crate::text::collapse_whitespace(raw) } else { raw.trim_end().to_string() };
                 args.insert(p.name.clone(), Value::Str(value));
                 break;
             }
@@ -331,7 +319,11 @@ pub fn usage(name: &str, params: &[Param]) -> String {
                 if p.required() { inner } else { format!("[{inner}]") }
             }
             _ => {
-                if p.required() { format!("<{label}>") } else { format!("[{label}]") }
+                if p.required() {
+                    format!("<{label}>")
+                } else {
+                    format!("[{label}]")
+                }
             }
         };
         parts.push(piece);
@@ -369,10 +361,7 @@ mod tests {
         targets.expand = Some("https://www.example.com/{}/".into());
         let params = vec![targets, Param::new("stories", ParamKind::Flag), Param::new("extra", ParamKind::Passthrough)];
         let args = parse(&params, "alice https://www.example.com/p/x/ --stories -- --range 1-5").unwrap();
-        assert_eq!(
-            args["targets"],
-            Value::List(vec!["https://www.example.com/alice/".into(), "https://www.example.com/p/x/".into()])
-        );
+        assert_eq!(args["targets"], Value::List(vec!["https://www.example.com/alice/".into(), "https://www.example.com/p/x/".into()]));
         assert_eq!(args["stories"], Value::Bool(true));
         assert_eq!(args["extra"], Value::List(vec!["--range".into(), "1-5".into()]));
         assert_eq!(usage("fetch", &params), "fetch <targets...> [--stories] [-- <extra...>]");

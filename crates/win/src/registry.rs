@@ -3,8 +3,8 @@
 use std::path::PathBuf;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    HKEY_CURRENT_USER, REG_SZ, RRF_NOEXPAND, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RRF_RT_ANY, RegDeleteKeyValueW, RegGetValueW,
-    RegSetKeyValueW,
+    HKEY_CURRENT_USER, REG_SZ, RRF_NOEXPAND, RRF_RT_ANY, RRF_RT_REG_DWORD, RRF_RT_REG_EXPAND_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW,
+    RegGetValueW, RegSetKeyValueW,
 };
 use windows::core::HSTRING;
 
@@ -136,12 +136,20 @@ pub fn add_to_user_path(dir: &std::path::Path) -> Result<bool, String> {
     let new = if current.is_empty() { dir_s } else { format!("{}{}{}", current.trim_end_matches(';'), ';', dir_s) };
     let data: Vec<u16> = new.encode_utf16().chain(std::iter::once(0)).collect();
     unsafe {
-        let r = RegSetKeyValueW(HKEY_CURRENT_USER, &HSTRING::from("Environment"), &HSTRING::from("Path"), REG_EXPAND_SZ.0, Some(data.as_ptr() as _), (data.len() * 2) as u32);
+        let r = RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from("Environment"),
+            &HSTRING::from("Path"),
+            REG_EXPAND_SZ.0,
+            Some(data.as_ptr() as _),
+            (data.len() * 2) as u32,
+        );
         if r != ERROR_SUCCESS {
             return Err(format!("Registry error {}", r.0));
         }
         let env: Vec<u16> = crate::wide("Environment");
-        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(env.as_ptr() as isize), SMTO_ABORTIFHUNG, 2000, None);
+        let _ =
+            SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(env.as_ptr() as isize), SMTO_ABORTIFHUNG, 2000, None);
     }
     Ok(true)
 }

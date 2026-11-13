@@ -9,10 +9,8 @@ pub fn collapse_whitespace(s: &str) -> String {
 /// trim trailing spaces and dots.
 pub fn sanitize_file_name(s: &str) -> String {
     let collapsed = collapse_whitespace(s);
-    let cleaned: String = collapsed
-        .chars()
-        .filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
-        .collect();
+    let cleaned: String =
+        collapsed.chars().filter(|c| !matches!(c, '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()).collect();
     cleaned.trim_matches(|c| c == ' ' || c == '.').to_string()
 }
 
@@ -46,10 +44,7 @@ pub fn unique_path(path: &str) -> String {
     if !std::path::Path::new(path).exists() {
         return path.to_string();
     }
-    (1..)
-        .map(|i| format!("{path}_{i:02}"))
-        .find(|p| !std::path::Path::new(p).exists())
-        .expect("an unused suffix exists")
+    (1..).map(|i| format!("{path}_{i:02}")).find(|p| !std::path::Path::new(p).exists()).expect("an unused suffix exists")
 }
 
 /// Quote one argument for a Windows command line (CommandLineToArgvW rules).
@@ -107,9 +102,7 @@ pub fn truncate(s: &str, max: usize) -> String {
 pub fn looks_like_url(s: &str) -> bool {
     match s.split_once("://") {
         Some((scheme, rest)) => {
-            !scheme.is_empty()
-                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
-                && !rest.is_empty()
+            !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) && !rest.is_empty()
         }
         None => false,
     }

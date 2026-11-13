@@ -89,16 +89,30 @@ impl RunStep {
 }
 
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)] // a plan has a handful of steps
 pub enum Step {
     Run(RunStep),
     /// One-off PowerShell from `> …`, run in a terminal.
-    Shell { script: String, cwd: Option<PathBuf> },
-    Open { target: String, verb: Option<String> },
+    Shell {
+        script: String,
+        cwd: Option<PathBuf>,
+    },
+    Open {
+        target: String,
+        verb: Option<String>,
+    },
     Mkdir(PathBuf),
-    Write { path: PathBuf, text: String, append: bool },
+    Write {
+        path: PathBuf,
+        text: String,
+        append: bool,
+    },
     Copy(String),
     Confirm(String),
-    Builtin { name: String, arg: String },
+    Builtin {
+        name: String,
+        arg: String,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -295,10 +309,7 @@ fn base_env(home: &Home, ctx: &Context, input: &str) -> Vec<(String, String)> {
         ("INVOKE_DATA".to_string(), home.data_dir().to_string_lossy().to_string()),
         ("INVOKE_INPUT".to_string(), input.to_string()),
         ("INVOKE_HERE".to_string(), ctx.here.as_ref().map(|h| h.to_string_lossy().to_string()).unwrap_or_default()),
-        (
-            "INVOKE_SELECTION".to_string(),
-            ctx.selection.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n"),
-        ),
+        ("INVOKE_SELECTION".to_string(), ctx.selection.iter().map(|p| p.to_string_lossy().to_string()).collect::<Vec<_>>().join("\n")),
     ];
     for (k, v) in &home.vars {
         env.push((format!("INVOKE_VAR_{}", k.to_uppercase().replace('-', "_")), v.clone()));
@@ -417,10 +428,17 @@ impl Plan {
                     format!("run {} [{}] cwd={} {}", r.label, r.mode.label(), cwd, args.join(" ")).trim_end().to_string()
                 }
                 Step::Shell { script, .. } => format!("powershell {script}"),
-                Step::Open { target, verb } => format!("open {}{}", norm(target), verb.as_ref().map(|v| format!(" verb={v}")).unwrap_or_default()),
+                Step::Open { target, verb } => {
+                    format!("open {}{}", norm(target), verb.as_ref().map(|v| format!(" verb={v}")).unwrap_or_default())
+                }
                 Step::Mkdir(p) => format!("mkdir {}", norm(&p.to_string_lossy())),
                 Step::Write { path, text, append } => {
-                    format!("{} {} ({} chars)", if *append { "append" } else { "write" }, norm(&path.to_string_lossy()), text.chars().count())
+                    format!(
+                        "{} {} ({} chars)",
+                        if *append { "append" } else { "write" },
+                        norm(&path.to_string_lossy()),
+                        text.chars().count()
+                    )
                 }
                 Step::Copy(t) => format!("copy {t}"),
                 Step::Confirm(q) => format!("confirm {q}"),
@@ -432,11 +450,7 @@ impl Plan {
 
     /// One line saying what Enter will do, for the palette footer.
     pub fn outcome(&self) -> String {
-        let main = self
-            .steps
-            .iter()
-            .find(|s| !matches!(s, Step::Mkdir(_) | Step::Write { .. } | Step::Confirm(_)))
-            .or(self.steps.first());
+        let main = self.steps.iter().find(|s| !matches!(s, Step::Mkdir(_) | Step::Write { .. } | Step::Confirm(_))).or(self.steps.first());
         match main {
             Some(Step::Open { target, verb }) => {
                 let shown = tilde(target);
@@ -731,7 +745,10 @@ mode = "terminal"
 
     #[test]
     fn needs_here() {
-        let (_dir, home) = home_with(&[("tools/code.toml", "exe = \"cmd\"\n"), ("commands/code.toml", "needs = [\"here\"]\n[[step]]\nrun = \"code\"\nargs = ['{here}']\nmode = \"detached\"\n")]);
+        let (_dir, home) = home_with(&[
+            ("tools/code.toml", "exe = \"cmd\"\n"),
+            ("commands/code.toml", "needs = [\"here\"]\n[[step]]\nrun = \"code\"\nargs = ['{here}']\nmode = \"detached\"\n"),
+        ]);
         let entry = home.find("code").unwrap();
         let err = build(&home, entry, &Args::new(), &Context::default(), "code").unwrap_err();
         assert_eq!(err, PlanError::NeedsHere);
@@ -745,7 +762,10 @@ mode = "terminal"
     #[test]
     fn script_params() {
         let (_dir, home) = home_with(&[
-            ("commands/tidy/command.toml", "[params.days]\nkind = \"int\"\ndefault = 30\n[params.dry]\nkind = \"flag\"\n[[step]]\nscript = \"tidy.ps1\"\n"),
+            (
+                "commands/tidy/command.toml",
+                "[params.days]\nkind = \"int\"\ndefault = 30\n[params.dry]\nkind = \"flag\"\n[[step]]\nscript = \"tidy.ps1\"\n",
+            ),
             ("commands/tidy/tidy.ps1", "param([int]$Days)\n"),
         ]);
         let p = plan(&home, "tidy 7 --dry", &Context::default());

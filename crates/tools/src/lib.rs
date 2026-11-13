@@ -152,7 +152,8 @@ fn files_under(dir: &Path, base: &Path, out: &mut Vec<String>) {
 /// Find the program inside an extracted download.
 fn find_exe(dir: &Path, exe: &str) -> Result<String, String> {
     let pattern = exe.replace('\\', "/");
-    let glob = GlobBuilder::new(&pattern).case_insensitive(true).literal_separator(false).build().map_err(|e| e.to_string())?.compile_matcher();
+    let glob =
+        GlobBuilder::new(&pattern).case_insensitive(true).literal_separator(false).build().map_err(|e| e.to_string())?.compile_matcher();
     let mut files = Vec::new();
     files_under(dir, dir, &mut files);
     files.sort();
@@ -171,7 +172,17 @@ fn sanitize_version(v: &str) -> String {
 }
 
 /// Download `asset` as `version` of `tool` and return its lock entry.
-fn install(home: &Home, tool: &Tool, version: &str, url: &str, asset_name: &str, size: u64, expected: Option<&str>, log: &mut dyn FnMut(&str)) -> Result<LockEntry, String> {
+#[allow(clippy::too_many_arguments)]
+fn install(
+    home: &Home,
+    tool: &Tool,
+    version: &str,
+    url: &str,
+    asset_name: &str,
+    size: u64,
+    expected: Option<&str>,
+    log: &mut dyn FnMut(&str),
+) -> Result<LockEntry, String> {
     let version = sanitize_version(version);
     let dir = version_dir(&home.root, &tool.name, &version);
     let staging = dir.with_extension("part");
@@ -180,18 +191,21 @@ fn install(home: &Home, tool: &Tool, version: &str, url: &str, asset_name: &str,
     log(&format!("  {} {version}: downloading {asset_name}", tool.name));
     let download_path = staging.join(asset_name);
     let sha = download(url, &download_path, size, log)?;
-    if let Some(expected) = expected {
-        if !expected.eq_ignore_ascii_case(&sha) {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(format!("{} {version}: SHA-256 mismatch (expected {expected}, got {sha}); nothing was installed", tool.name));
-        }
+    if let Some(expected) = expected
+        && !expected.eq_ignore_ascii_case(&sha)
+    {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(format!("{} {version}: SHA-256 mismatch (expected {expected}, got {sha}); nothing was installed", tool.name));
     }
     let exe = if asset_name.to_lowercase().ends_with(".zip") {
         extract_zip(&download_path, &staging)?;
         let _ = std::fs::remove_file(&download_path);
         find_exe(&staging, &tool.exe)?
     } else {
-        let name = Path::new(&tool.exe.replace('/', "\\")).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| asset_name.to_string());
+        let name = Path::new(&tool.exe.replace('/', "\\"))
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| asset_name.to_string());
         if name != asset_name {
             std::fs::rename(&download_path, staging.join(&name)).map_err(|e| e.to_string())?;
         }
@@ -204,14 +218,15 @@ fn install(home: &Home, tool: &Tool, version: &str, url: &str, asset_name: &str,
 }
 
 fn managed<'a>(home: &'a Home, only: Option<&str>) -> Result<Vec<&'a Tool>, String> {
-    let tools: Vec<&Tool> = home.tools.values().filter(|t| t.source.managed()).filter(|t| only.is_none_or(|o| t.name.eq_ignore_ascii_case(o))).collect();
-    if let Some(o) = only {
-        if tools.is_empty() {
-            return Err(match home.tools.get(o) {
-                Some(_) => format!("{o} has source = \"system\"; Invoke doesn't download it"),
-                None => format!("there's no tools\\{o}.toml"),
-            });
-        }
+    let tools: Vec<&Tool> =
+        home.tools.values().filter(|t| t.source.managed()).filter(|t| only.is_none_or(|o| t.name.eq_ignore_ascii_case(o))).collect();
+    if let Some(o) = only
+        && tools.is_empty()
+    {
+        return Err(match home.tools.get(o) {
+            Some(_) => format!("{o} has source = \"system\"; Invoke doesn't download it"),
+            None => format!("there's no tools\\{o}.toml"),
+        });
     }
     Ok(tools)
 }
@@ -233,8 +248,22 @@ pub fn sync(home: &Home, only: Option<&str>, log: &mut dyn FnMut(&str)) -> Resul
                 }
                 (Some(entry), Source::GitHub { repo, .. }) => {
                     let release = get_release(repo, Some(&entry.version))?;
-                    let asset = release.assets.iter().find(|a| a.name == entry.asset).cloned().ok_or_else(|| format!("{} {} no longer has {}", repo, entry.version, entry.asset))?;
-                    let mut fresh = install(home, tool, &entry.version, &asset.browser_download_url, &asset.name, asset.size, Some(&entry.sha256), log)?;
+                    let asset = release
+                        .assets
+                        .iter()
+                        .find(|a| a.name == entry.asset)
+                        .cloned()
+                        .ok_or_else(|| format!("{} {} no longer has {}", repo, entry.version, entry.asset))?;
+                    let mut fresh = install(
+                        home,
+                        tool,
+                        &entry.version,
+                        &asset.browser_download_url,
+                        &asset.name,
+                        asset.size,
+                        Some(&entry.sha256),
+                        log,
+                    )?;
                     fresh.previous = entry.previous;
                     lock.tools.insert(tool.name.clone(), fresh);
                     Ok(())
@@ -279,14 +308,15 @@ pub fn update(home: &Home, only: Option<&str>, log: &mut dyn FnMut(&str)) -> Res
         let result = (|| -> Result<(), String> {
             let release = get_release(repo, None)?;
             let current = lock.tools.get(&tool.name).cloned();
-            if let Some(c) = &current {
-                if c.version == sanitize_version(&release.tag_name) && version_dir(&home.root, &tool.name, &c.version).join(&c.exe).is_file() {
-                    log(&format!("  ✓ {} {} is the newest", tool.name, c.version));
-                    if let Some(e) = lock.tools.get_mut(&tool.name) {
-                        e.checked = Some(invoke_core::history::now());
-                    }
-                    return Ok(());
+            if let Some(c) = &current
+                && c.version == sanitize_version(&release.tag_name)
+                && version_dir(&home.root, &tool.name, &c.version).join(&c.exe).is_file()
+            {
+                log(&format!("  ✓ {} {} is the newest", tool.name, c.version));
+                if let Some(e) = lock.tools.get_mut(&tool.name) {
+                    e.checked = Some(invoke_core::history::now());
                 }
+                return Ok(());
             }
             let a = pick_asset(&release, asset)?;
             let expected = a.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string);
@@ -390,13 +420,21 @@ mod tests {
     fn release(names: &[&str]) -> Release {
         Release {
             tag_name: "v1".into(),
-            assets: names.iter().map(|n| Asset { name: n.to_string(), browser_download_url: String::new(), digest: None, size: 0 }).collect(),
+            assets: names
+                .iter()
+                .map(|n| Asset { name: n.to_string(), browser_download_url: String::new(), digest: None, size: 0 })
+                .collect(),
         }
     }
 
     #[test]
     fn picks_highest_matching_asset() {
-        let r = release(&["ffmpeg-n7.1-latest-win64-gpl-7.1.zip", "ffmpeg-n8.0-latest-win64-gpl-8.0.zip", "ffmpeg-n8.0-latest-win64-gpl-shared-8.0.zip", "ffmpeg-n8.0-latest-linux64-gpl-8.0.tar.xz"]);
+        let r = release(&[
+            "ffmpeg-n7.1-latest-win64-gpl-7.1.zip",
+            "ffmpeg-n8.0-latest-win64-gpl-8.0.zip",
+            "ffmpeg-n8.0-latest-win64-gpl-shared-8.0.zip",
+            "ffmpeg-n8.0-latest-linux64-gpl-8.0.tar.xz",
+        ]);
         assert_eq!(pick_asset(&r, "ffmpeg-n*-win64-gpl-[0-9]*.zip").unwrap().name, "ffmpeg-n8.0-latest-win64-gpl-8.0.zip");
         assert!(pick_asset(&r, "nothing*").is_err());
     }

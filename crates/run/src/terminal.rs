@@ -25,7 +25,14 @@ pub fn encode(script: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-pub fn wrapper(program: Option<(&Path, &[String])>, script: Option<&str>, cwd: &Path, env: &[(String, String)], env_remove: &[String], path_prepend: &[PathBuf]) -> String {
+pub fn wrapper(
+    program: Option<(&Path, &[String])>,
+    script: Option<&str>,
+    cwd: &Path,
+    env: &[(String, String)],
+    env_remove: &[String],
+    path_prepend: &[PathBuf],
+) -> String {
     let mut s = String::new();
     for k in env_remove {
         s.push_str(&format!("[Environment]::SetEnvironmentVariable({}, $null, 'Process')\n", ps_quote(k)));
@@ -74,7 +81,11 @@ pub fn launch_terminal(
     } else {
         let dir = data_dir.join("tmp");
         let _ = std::fs::create_dir_all(&dir);
-        let file = dir.join(format!("terminal-{}-{}.ps1", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)));
+        let file = dir.join(format!(
+            "terminal-{}-{}.ps1",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)
+        ));
         // UTF-8 with a byte-order mark, so Windows PowerShell reads it correctly.
         std::fs::write(&file, format!("\u{feff}{body}")).map_err(|e| e.to_string())?;
         format!("-NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -File {}", quote_arg(&file.to_string_lossy()))

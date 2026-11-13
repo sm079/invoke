@@ -202,11 +202,8 @@ impl Recognizer {
             if p == "dir" {
                 return Ok(Recognizer::Dir);
             }
-            let exts: Vec<String> = p
-                .split(',')
-                .map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase())
-                .filter(|e| !e.is_empty())
-                .collect();
+            let exts: Vec<String> =
+                p.split(',').map(|e| e.trim().trim_start_matches('.').to_ascii_lowercase()).filter(|e| !e.is_empty()).collect();
             if !exts.is_empty() {
                 return Ok(Recognizer::Ext(exts));
             }
@@ -217,16 +214,13 @@ impl Recognizer {
     pub fn matches(&self, token: &str) -> bool {
         match self {
             Recognizer::AnyUrl => crate::text::looks_like_url(token),
-            Recognizer::UrlHost(host) => crate::text::url_host(token)
-                .map(|h| h == *host || h.ends_with(&format!(".{host}")))
-                .unwrap_or(false),
+            Recognizer::UrlHost(host) => {
+                crate::text::url_host(token).map(|h| h == *host || h.ends_with(&format!(".{host}"))).unwrap_or(false)
+            }
             Recognizer::Dir => Path::new(&crate::paths::expand_tilde(token)).is_dir(),
             Recognizer::Ext(exts) => {
                 let p = PathBuf::from(crate::paths::expand_tilde(token));
-                p.is_file()
-                    && p.extension()
-                        .map(|e| exts.iter().any(|x| e.to_string_lossy().eq_ignore_ascii_case(x)))
-                        .unwrap_or(false)
+                p.is_file() && p.extension().map(|e| exts.iter().any(|x| e.to_string_lossy().eq_ignore_ascii_case(x))).unwrap_or(false)
             }
         }
     }

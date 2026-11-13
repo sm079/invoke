@@ -31,8 +31,8 @@ pub enum Binding {
 
 /// Parse "Ctrl+Win+=", "Alt+C", "Ctrl+Space", "Alt+LButton".
 pub fn parse(spec: &str) -> Result<Binding, String> {
-    let parts: Vec<&str> = if spec.ends_with("++") {
-        let mut v: Vec<&str> = spec[..spec.len() - 2].split('+').collect();
+    let parts: Vec<&str> = if let Some(head) = spec.strip_suffix("++") {
+        let mut v: Vec<&str> = head.split('+').collect();
         v.push("+");
         v
     } else {
@@ -85,10 +85,10 @@ fn key_code(key: &str) -> Option<u32> {
             _ => return None,
         });
     }
-    if let Some(n) = upper.strip_prefix('F').and_then(|n| n.parse::<u32>().ok()) {
-        if (1..=24).contains(&n) {
-            return Some(0x70 + n - 1);
-        }
+    if let Some(n) = upper.strip_prefix('F').and_then(|n| n.parse::<u32>().ok())
+        && (1..=24).contains(&n)
+    {
+        return Some(0x70 + n - 1);
     }
     Some(match upper.as_str() {
         "SPACE" => 0x20,
@@ -132,10 +132,10 @@ static HOOK: AtomicIsize = AtomicIsize::new(0);
 const WM_APPLY: u32 = WM_APP + 1;
 
 fn emit(e: Event) {
-    if let Ok(cb) = CALLBACK.lock() {
-        if let Some(cb) = cb.as_ref() {
-            cb(e);
-        }
+    if let Ok(cb) = CALLBACK.lock()
+        && let Some(cb) = cb.as_ref()
+    {
+        cb(e);
     }
 }
 
@@ -148,10 +148,7 @@ impl Service {
     pub fn start(on_event: impl Fn(Event) + Send + 'static) -> Result<Service, String> {
         *CALLBACK.lock().unwrap() = Some(Box::new(on_event));
         let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::Builder::new()
-            .name("invoke-hotkeys".into())
-            .spawn(move || unsafe { run(tx) })
-            .map_err(|e| e.to_string())?;
+        std::thread::Builder::new().name("invoke-hotkeys".into()).spawn(move || unsafe { run(tx) }).map_err(|e| e.to_string())?;
         let hwnd = rx.recv().map_err(|e| e.to_string())??;
         Ok(Service { hwnd })
     }
@@ -247,10 +244,10 @@ fn set_remap(on: bool) {
     let current = HOOK.load(Ordering::SeqCst);
     unsafe {
         if on && current == 0 {
-            if let Ok(module) = GetModuleHandleW(None) {
-                if let Ok(h) = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), Some(module.into()), 0) {
-                    HOOK.store(h.0 as isize, Ordering::SeqCst);
-                }
+            if let Ok(module) = GetModuleHandleW(None)
+                && let Ok(h) = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), Some(module.into()), 0)
+            {
+                HOOK.store(h.0 as isize, Ordering::SeqCst);
             }
         } else if !on && current != 0 {
             let _ = UnhookWindowsHookEx(HHOOK(current as *mut core::ffi::c_void));
@@ -272,7 +269,11 @@ fn send_mask_key() {
     let key = |up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
-            ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0xE8), dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) }, ..Default::default() },
+            ki: KEYBDINPUT {
+                wVk: VIRTUAL_KEY(0xE8),
+                dwFlags: if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) },
+                ..Default::default()
+            },
         },
     };
     unsafe {

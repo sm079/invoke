@@ -38,11 +38,7 @@ pub fn append(data_dir: &Path, record: &Record) -> std::io::Result<()> {
     if std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0) > 2_000_000 {
         let records = load(data_dir);
         let start = records.len().saturating_sub(KEEP);
-        let text: String = records[start..]
-            .iter()
-            .filter_map(|r| serde_json::to_string(r).ok())
-            .map(|l| l + "\n")
-            .collect();
+        let text: String = records[start..].iter().filter_map(|r| serde_json::to_string(r).ok()).map(|l| l + "\n").collect();
         std::fs::write(&path, text)?;
     }
     Ok(())
@@ -99,7 +95,13 @@ mod tests {
     #[test]
     fn decays_and_dedupes() {
         let now = 100 * 86_400;
-        let rec = |t: u64, name: &str, input: &str| Record { t, name: name.into(), input: input.into(), here: Some("D:\\x".into()), ok: Some(true) };
+        let rec = |t: u64, name: &str, input: &str| Record {
+            t,
+            name: name.into(),
+            input: input.into(),
+            here: Some("D:\\x".into()),
+            ok: Some(true),
+        };
         let records = vec![rec(now - 14 * 86_400, "cmo", "cmo"), rec(now, "dl", "dl a"), rec(now, "cmo", "cmo")];
         let u = Usage::from_records(&records, now);
         assert!((u.score("cmo") - 1.5).abs() < 1e-9);

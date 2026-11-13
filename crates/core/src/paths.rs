@@ -24,10 +24,7 @@ pub fn expand_tilde(s: &str) -> String {
 pub fn tilde(s: &str) -> String {
     let Some(profile) = user_profile() else { return s.to_string() };
     let profile = profile.to_string_lossy();
-    if s.len() >= profile.len()
-        && s.is_char_boundary(profile.len())
-        && s[..profile.len()].eq_ignore_ascii_case(&profile)
-    {
+    if s.len() >= profile.len() && s.is_char_boundary(profile.len()) && s[..profile.len()].eq_ignore_ascii_case(&profile) {
         let rest = &s[profile.len()..];
         if rest.is_empty() || rest.starts_with('\\') || rest.starts_with('/') {
             return format!("~{rest}");
@@ -60,9 +57,7 @@ pub fn find_home() -> PathBuf {
             dir = d.parent().map(Path::to_path_buf);
         }
     }
-    std::env::var_os("APPDATA")
-        .map(|a| PathBuf::from(a).join("Invoke"))
-        .unwrap_or_else(|| PathBuf::from("home"))
+    std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Invoke")).unwrap_or_else(|| PathBuf::from("home"))
 }
 
 #[cfg(test)]

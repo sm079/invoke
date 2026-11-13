@@ -8,10 +8,20 @@ pub enum Resolution<'a> {
     Empty,
     /// `> text`: run once in PowerShell.
     Shell(String),
-    Builtin { name: String, arg: String },
+    Builtin {
+        name: String,
+        arg: String,
+    },
     /// `input` is the effective input; for pasted links it gains the command's name.
-    Entry { entry: &'a Entry, args: Args, input: String },
-    Invalid { entry: &'a Entry, error: ParseError },
+    Entry {
+        entry: &'a Entry,
+        args: Args,
+        input: String,
+    },
+    Invalid {
+        entry: &'a Entry,
+        error: ParseError,
+    },
     Unknown(String),
 }
 
@@ -35,10 +45,7 @@ pub fn recognizers<'a>(home: &'a Home, input: &str) -> Vec<&'a Entry> {
     if tokens.is_empty() {
         return Vec::new();
     }
-    home.entries
-        .iter()
-        .filter(|e| !e.accepts.is_empty() && tokens.iter().all(|t| e.accepts.iter().any(|r| r.matches(&t.text))))
-        .collect()
+    home.entries.iter().filter(|e| !e.accepts.is_empty() && tokens.iter().all(|t| e.accepts.iter().any(|r| r.matches(&t.text)))).collect()
 }
 
 pub fn resolve<'a>(home: &'a Home, input: &str) -> Resolution<'a> {

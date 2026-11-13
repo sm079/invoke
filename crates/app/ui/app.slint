@@ -1,0 +1,734 @@
+// Invoke's windows: the palette, the notices stack and the tray icon.
+// Tokens follow the "Mica+" system.
+
+export struct Row {
+    header: bool,
+    big: bool,
+    title: string,
+    detail: string,
+    meta: string,
+    running: bool,
+    key-hl: string,
+    key-rest: string,
+    icon: string,
+}
+
+export struct Notice {
+    id: int,
+    kind: string,
+    title: string,
+    body: string,
+    progress: float,
+    action: string,
+    can-stop: bool,
+    has-log: bool,
+}
+
+export global Theme {
+    in property <bool> dark: true;
+    in property <color> accent: #60cdff;
+    out property <color> surface: dark ? #2b2d31 : #f9f9fb;
+    out property <color> layer: dark ? #ffffff12 : #0000000e;
+    out property <color> layer2: dark ? #ffffff0a : #00000008;
+    out property <color> stroke: dark ? #ffffff17 : #00000017;
+    out property <color> text1: dark ? #ffffff : #1a1a1a;
+    out property <color> text2: dark ? #ffffffb8 : #000000a8;
+    out property <color> text3: dark ? #ffffff8a : #00000085;
+    out property <color> foot: dark ? #00000029 : #00000008;
+    out property <color> folder: dark ? #f5c451 : #d69e00;
+    out property <color> ok: dark ? #6ccb5f : #0f7b0f;
+    out property <color> warn: dark ? #fce100 : #9d5d00;
+    out property <color> bad: dark ? #ff99a4 : #c42b1c;
+    out property <color> spark: #ffb23f;
+    out property <string> mono: "Cascadia Mono";
+}
+
+component Icon inherits Image {
+    in property <string> name;
+    width: 18px;
+    height: 18px;
+    source: name == "folder" ? @image-url("icons/folder.svg")
+        : name == "app" ? @image-url("icons/app.svg")
+        : name == "file" ? @image-url("icons/file.svg")
+        : name == "web" ? @image-url("icons/web.svg")
+        : name == "term" ? @image-url("icons/term.svg")
+        : name == "code" ? @image-url("icons/code.svg")
+        : name == "clock" ? @image-url("icons/clock.svg")
+        : name == "git" ? @image-url("icons/git.svg")
+        : name == "music" ? @image-url("icons/music.svg")
+        : name == "return" ? @image-url("icons/return.svg")
+        : name == "alert" ? @image-url("icons/alert.svg")
+        : name == "check" ? @image-url("icons/check.svg")
+        : name == "x" ? @image-url("icons/x.svg")
+        : name == "down" ? @image-url("icons/down.svg")
+        : name == "layers" ? @image-url("icons/layers.svg")
+        : name == "plus" ? @image-url("icons/plus.svg")
+        : name == "gear" ? @image-url("icons/gear.svg")
+        : name == "search" ? @image-url("icons/search.svg")
+        : name == "window" ? @image-url("icons/window.svg")
+        : @image-url("icons/bolt.svg");
+    colorize: name == "folder" ? Theme.folder
+        : name == "app" ? #43d39e
+        : name == "web" ? #7dd3a8
+        : name == "code" ? #9cc3ff
+        : name == "git" ? #f0883e
+        : name == "alert" ? Theme.warn
+        : name == "x" ? Theme.bad
+        : name == "check" ? Theme.ok
+        : name == "clock" || name == "file" || name == "term" || name == "gear" || name == "window" ? Theme.text2
+        : Theme.accent;
+}
+
+// The caret-i: a text caret with the listening light above it.
+component Mark inherits Rectangle {
+    width: 20px;
+    height: 24px;
+    Rectangle {
+        x: 8px;
+        y: 9px;
+        width: 4px;
+        height: 13px;
+        border-radius: 2px;
+        background: Theme.text1;
+    }
+    Rectangle {
+        x: 7px;
+        y: 1px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.spark;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: Theme.spark.with-alpha(0.7);
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    height: 26px;
+    border-radius: 13px;
+    background: Theme.layer;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 6px;
+        alignment: center;
+        Icon {
+            name: root.icon;
+            width: 14px;
+            height: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            text: root.text;
+            font-size: 12px;
+            color: Theme.text2;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Keycap inherits Rectangle {
+    in property <string> hl;
+    in property <string> rest;
+    height: 20px;
+    min-width: 32px;
+    border-radius: 4px;
+    background: Theme.layer;
+    border-width: 1px;
+    border-color: Theme.stroke;
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        alignment: center;
+        Text {
+            text: root.hl;
+            font-family: Theme.mono;
+            font-size: 12px;
+            font-weight: 700;
+            color: Theme.accent;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.rest;
+            font-family: Theme.mono;
+            font-size: 12px;
+            color: Theme.text1;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component RowView inherits Rectangle {
+    in property <Row> data;
+    in property <bool> selected;
+    callback clicked();
+    height: root.data.header ? 28px : root.data.big ? 52px : 40px;
+    border-radius: 4px;
+    background: selected && !root.data.header ? Theme.layer : transparent;
+
+    if root.data.header: Text {
+        x: 10px;
+        y: parent.height - self.height - 4px;
+        text: root.data.title;
+        font-size: 12px;
+        font-weight: 600;
+        color: Theme.text3;
+    }
+    if !root.data.header: HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 6px;
+                background: Theme.layer2;
+                Icon {
+                    name: root.data.icon;
+                    width: root.data.icon == "folder" ? 22px : 18px;
+                    height: self.width;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.data.title;
+                font-weight: 500;
+                color: Theme.text1;
+                overflow: elide;
+            }
+            if root.data.detail != "": Text {
+                text: root.data.detail;
+                font-size: 12px;
+                color: Theme.text2;
+                overflow: elide;
+            }
+        }
+        if root.data.meta != "": VerticalLayout {
+            alignment: center;
+            Text {
+                text: root.data.meta;
+                font-size: 12px;
+                color: root.data.running ? Theme.accent : Theme.text3;
+            }
+        }
+        if root.data.key-hl != "" || root.data.key-rest != "": VerticalLayout {
+            alignment: center;
+            Keycap {
+                hl: root.data.key-hl;
+                rest: root.data.key-rest;
+            }
+        }
+    }
+    if selected && !root.data.header: Rectangle {
+        x: 0;
+        y: (parent.height - 16px) / 2;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+    if !root.data.header: TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component PaletteWindow inherits Window {
+    title: "Invoke";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.surface;
+    width: 680px;
+    height: layout.preferred-height;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+
+    in-out property <string> query;
+    in property <[Row]> rows;
+    in property <int> selected: -1;
+    in property <string> context-label;
+    in property <string> drafts-label;
+    in property <string> placeholder: "Type a command, alias or path";
+    in property <string> outcome;
+    in property <bool> outcome-warn;
+    in property <string> message;
+    in property <string> message-icon: "alert";
+    in property <string> banner;
+    in property <string> banner-detail;
+    in property <string> preview;
+    in property <bool> show-preview;
+    in property <string> confirm;
+    in property <bool> multiline;
+    in property <string> keys-hint: "Ctrl+Enter Secondary   Ctrl+P Plan";
+
+    callback edited(string);
+    callback escape();
+    callback move(int);
+    callback activate(int);
+    callback complete();
+    callback toggle-preview();
+    callback edit-source();
+    callback restore-draft();
+    callback pick(int);
+    callback history(int);
+    callback row-clicked(int);
+
+    public function focus-input() {
+        input.focus();
+    }
+
+    public function cursor-to-end() {
+        input.set-selection-offsets(10000000, 10000000);
+    }
+
+    layout := VerticalLayout {
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 14px;
+            padding-top: 16px;
+            padding-bottom: 16px;
+            spacing: 12px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 1px;
+                Mark { }
+            }
+            Rectangle {
+                horizontal-stretch: 1;
+                min-height: max(24px, input.preferred-height);
+                input := TextInput {
+                    x: 0;
+                    y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    text <=> root.query;
+                    single-line: false;
+                    wrap: word-wrap;
+                    font-size: 18px;
+                    color: Theme.text1;
+                    selection-background-color: Theme.accent.with-alpha(0.35);
+                    selection-foreground-color: Theme.text1;
+                    edited => {
+                        root.edited(self.text);
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            root.escape();
+                            return accept;
+                        }
+                        if (event.text == Key.Return) {
+                            if (event.modifiers.shift) {
+                                return reject;
+                            }
+                            root.activate(event.modifiers.control ? 1 : 0);
+                            return accept;
+                        }
+                        if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                            if (root.query.is-empty && event.text == Key.UpArrow) {
+                                root.history(1);
+                                return accept;
+                            }
+                            if (root.multiline) {
+                                return reject;
+                            }
+                            root.move(event.text == Key.UpArrow ? -1 : 1);
+                            return accept;
+                        }
+                        if (event.text == Key.Tab) {
+                            root.complete();
+                            return accept;
+                        }
+                        if (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                            root.toggle-preview();
+                            return accept;
+                        }
+                        if (event.modifiers.control && (event.text == "e" || event.text == "E")) {
+                            root.edit-source();
+                            return accept;
+                        }
+                        if (event.modifiers.control && (event.text == "d" || event.text == "D")) {
+                            root.restore-draft();
+                            return accept;
+                        }
+                        if (event.modifiers.alt && !event.modifiers.control && event.text.is-float()) {
+                            root.pick(event.text.to-float());
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+                if root.query == "": Text {
+                    x: 0;
+                    y: 0;
+                    text: root.placeholder;
+                    font-size: 18px;
+                    color: Theme.text3;
+                }
+            }
+            if root.context-label != "": VerticalLayout {
+                alignment: start;
+                Chip {
+                    icon: "folder";
+                    text: root.context-label;
+                }
+            }
+            if root.drafts-label != "": VerticalLayout {
+                alignment: start;
+                Chip {
+                    icon: "layers";
+                    text: root.drafts-label;
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.stroke;
+        }
+        if root.banner != "": Rectangle {
+            background: Theme.warn.with-alpha(0.09);
+            HorizontalLayout {
+                padding: 11px;
+                padding-left: 16px;
+                spacing: 10px;
+                Icon {
+                    name: "alert";
+                    width: 16px;
+                    height: 16px;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: root.banner;
+                        font-size: 13px;
+                        color: Theme.text1;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: root.banner-detail;
+                        font-size: 12px;
+                        color: Theme.text3;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+        if root.message != "": HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            padding-bottom: 6px;
+            spacing: 10px;
+            Icon {
+                name: root.message-icon;
+                width: 16px;
+                height: 16px;
+            }
+            Text {
+                text: root.message;
+                font-size: 13px;
+                color: Theme.text2;
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+            }
+        }
+        if root.rows.length > 0: VerticalLayout {
+            padding: 6px;
+            padding-top: 2px;
+            for row[i] in root.rows: RowView {
+                data: row;
+                selected: i == root.selected;
+                clicked => {
+                    root.row-clicked(i);
+                }
+            }
+        }
+        if root.show-preview && root.preview != "": Rectangle {
+            background: Theme.layer2;
+            border-width: 0;
+            VerticalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 10px;
+                padding-bottom: 12px;
+                spacing: 6px;
+                Text {
+                    text: "Plan";
+                    font-size: 12px;
+                    font-weight: 600;
+                    color: Theme.text3;
+                }
+                Text {
+                    text: root.preview;
+                    font-family: Theme.mono;
+                    font-size: 12px;
+                    color: Theme.text2;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        Rectangle {
+            height: 1px;
+            background: Theme.stroke;
+        }
+        Rectangle {
+            height: 44px;
+            background: Theme.foot;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 16px;
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 8px;
+                    Icon {
+                        name: root.confirm != "" || root.outcome-warn ? "alert" : "return";
+                        width: 14px;
+                        height: 14px;
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        text: root.confirm != "" ? root.confirm + "  Enter to continue, Esc to cancel" : root.outcome;
+                        font-size: 12px;
+                        color: root.confirm != "" ? Theme.warn : root.outcome-warn ? Theme.text1 : Theme.text2;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                Text {
+                    text: root.keys-hint;
+                    font-size: 12px;
+                    color: Theme.text3;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component NoticeView inherits Rectangle {
+    in property <Notice> notice;
+    in property <bool> last;
+    callback action();
+    callback stop();
+    callback log();
+    callback dismiss();
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        padding-right: 10px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 6px;
+                background: Theme.layer;
+                Icon {
+                    name: root.notice.kind == "ok" ? "check" : root.notice.kind == "bad" ? "x" : root.notice.kind == "run" ? "down" : "bolt";
+                    width: 16px;
+                    height: 16px;
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text {
+                text: root.notice.title;
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text1;
+                overflow: elide;
+            }
+            if root.notice.body != "": Text {
+                text: root.notice.body;
+                font-size: 12px;
+                color: Theme.text2;
+                wrap: word-wrap;
+            }
+            if root.notice.progress >= 0: Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: Theme.layer;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(root.notice.progress, 0, 1);
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.accent;
+                }
+            }
+            if root.notice.action != "" || root.notice.has-log || root.notice.can-stop: HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                padding-top: 4px;
+                if root.notice.action != "": Text {
+                    text: root.notice.action;
+                    font-size: 12px;
+                    color: Theme.accent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.action();
+                        }
+                    }
+                }
+                if root.notice.has-log: Text {
+                    text: "Show log";
+                    font-size: 12px;
+                    color: Theme.accent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.log();
+                        }
+                    }
+                }
+                if root.notice.can-stop: Text {
+                    text: "Stop";
+                    font-size: 12px;
+                    color: Theme.accent;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.stop();
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 4px;
+                background: dismiss-area.has-hover ? Theme.layer : transparent;
+                Icon {
+                    name: "x";
+                    width: 12px;
+                    height: 12px;
+                    colorize: Theme.text3;
+                }
+                dismiss-area := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.dismiss();
+                    }
+                }
+            }
+        }
+    }
+    if !root.last: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.stroke;
+    }
+}
+
+export component NoticeWindow inherits Window {
+    title: "Invoke notices";
+    no-frame: true;
+    always-on-top: true;
+    background: Theme.surface;
+    width: 360px;
+    height: stack.preferred-height;
+    default-font-family: "Segoe UI Variable Text";
+    default-font-size: 14px;
+
+    in property <[Notice]> notices;
+    callback action(int);
+    callback stop(int);
+    callback log(int);
+    callback dismiss(int);
+
+    stack := VerticalLayout {
+        for n[i] in root.notices: NoticeView {
+            notice: n;
+            last: i == root.notices.length - 1;
+            action => {
+                root.action(n.id);
+            }
+            stop => {
+                root.stop(n.id);
+            }
+            log => {
+                root.log(n.id);
+            }
+            dismiss => {
+                root.dismiss(n.id);
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <bool> autostart;
+    in property <string> hotkey: "Alt+C";
+    callback open();
+    callback open-home();
+    callback open-logs();
+    callback reload();
+    callback toggle-autostart();
+    callback quit();
+
+    icon: @image-url("icons/tray.png");
+    tooltip: "Invoke · " + root.hotkey;
+    clicked => {
+        root.open();
+    }
+
+    Menu {
+        MenuItem {
+            title: "Open Invoke";
+            activated => {
+                root.open();
+            }
+        }
+        MenuItem {
+            title: "Open home folder";
+            activated => {
+                root.open-home();
+            }
+        }
+        MenuItem {
+            title: "Open job logs";
+            activated => {
+                root.open-logs();
+            }
+        }
+        MenuItem {
+            title: "Reload";
+            activated => {
+                root.reload();
+            }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: root.autostart ? "✓  Start with Windows" : "Start with Windows";
+            activated => {
+                root.toggle-autostart();
+            }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: "Quit";
+            activated => {
+                root.quit();
+            }
+        }
+    }
+}

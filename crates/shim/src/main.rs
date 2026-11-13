@@ -35,9 +35,8 @@ fn main() -> ExitCode {
     let name = exe.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     let bin = exe.parent().map(PathBuf::from).unwrap_or_default();
     let home = bin.parent().map(PathBuf::from).unwrap_or_default();
-    let invoke = std::fs::read_to_string(bin.join("invoke.path"))
-        .map(|s| PathBuf::from(s.trim()))
-        .unwrap_or_else(|_| PathBuf::from("invoke.exe"));
+    let invoke =
+        std::fs::read_to_string(bin.join("invoke.path")).map(|s| PathBuf::from(s.trim())).unwrap_or_else(|_| PathBuf::from("invoke.exe"));
 
     // Ctrl+C goes to the command we start; the shim just waits for it.
     unsafe {

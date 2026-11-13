@@ -14,10 +14,11 @@ invoke-core.workspace = true
 invoke-run.workspace = true
 invoke-win.workspace = true
 anyhow.workspace = true
+indexmap = "2"
 notify.workspace = true
-slint = { version = "1.18", features = ["raw-window-handle-06"] }
 raw-window-handle = "0.6"
-tray-icon = "0.26"
+slint = { version = "1.18", features = ["raw-window-handle-06", "unstable-winit-030"] }
 
 [build-dependencies]
+embed-resource = "3"
 slint-build = "1.18"

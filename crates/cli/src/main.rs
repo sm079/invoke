@@ -36,6 +36,9 @@ enum Cmd {
         /// Don't ask before steps that need confirmation
         #[arg(short, long)]
         yes: bool,
+        /// Hand it to the running app instead: it runs as a job with notices
+        #[arg(short, long)]
+        background: bool,
     },
     /// Show what a command would do, without running it
     Plan {
@@ -82,8 +85,11 @@ enum Cmd {
         #[command(subcommand)]
         action: SecretCmd,
     },
-    /// Show the palette of the running app
-    Open,
+    /// Show the palette of the running app, optionally with text typed in
+    Open {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        text: Vec<String>,
+    },
     /// Used by terminal shims: runs INVOKE_SHIM_INPUT
     #[command(hide = true)]
     ShimRun,
@@ -98,13 +104,9 @@ enum ToolsCmd {
     /// Versions, sources and where each tool is
     List,
     /// Download whatever tools.lock lists, and lock tools that aren't locked yet
-    Sync {
-        name: Option<String>,
-    },
+    Sync { name: Option<String> },
     /// Download newer releases and update tools.lock
-    Update {
-        name: Option<String>,
-    },
+    Update { name: Option<String> },
     /// Go back to the previous version of a tool
     Rollback { name: String },
     /// Add a tool from GitHub releases
@@ -144,8 +146,8 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli, home_dir: &Path) -> Result<i32> {
     match cli.command {
-        None => open_palette(),
-        Some(Cmd::Open) => open_palette(),
+        None => open_palette(""),
+        Some(Cmd::Open { text }) => open_palette(&text.join(" ")),
         Some(Cmd::ShimRun) => {
             let input = std::env::var("INVOKE_SHIM_INPUT").map_err(|_| anyhow!("INVOKE_SHIM_INPUT isn't set"))?;
             run_input(home_dir, &input, false)
@@ -158,7 +160,11 @@ fn run(cli: Cli, home_dir: &Path) -> Result<i32> {
             println!("{}", home_dir.display());
             Ok(0)
         }
-        Some(Cmd::Run { input, yes }) => run_input(home_dir, &input.join(" "), yes),
+        Some(Cmd::Run { input, background: true, .. }) => {
+            invoke_win::ipc::send(&format!("run {}", input.join(" "))).map_err(|e| anyhow!(e))?;
+            Ok(0)
+        }
+        Some(Cmd::Run { input, yes, .. }) => run_input(home_dir, &input.join(" "), yes),
         Some(Cmd::Plan { input }) => plan_input(home_dir, &input.join(" ")),
         Some(Cmd::Check { update }) => check::check(home_dir, update),
         Some(Cmd::List) => list(home_dir),
@@ -273,10 +279,10 @@ fn run_input(home_dir: &Path, input: &str, yes: bool) -> Result<i32> {
     }
     let runner = invoke_run::Runner::new(home.data_dir(), invoke_win::creds::read, |_| {});
     let code = runner.run_console(&plan);
-    if code == 0 {
-        if let Some(n) = plan.done.as_ref().and_then(|d| d.notice.as_ref()) {
-            eprintln!("{n}");
-        }
+    if code == 0
+        && let Some(n) = plan.done.as_ref().and_then(|d| d.notice.as_ref())
+    {
+        eprintln!("{n}");
     }
     Ok(code)
 }
@@ -300,10 +306,10 @@ fn plan_input(home_dir: &Path, input: &str) -> Result<i32> {
             for line in p.describe() {
                 println!("  {line}");
             }
-            if let Some(d) = &p.done {
-                if let Some(n) = &d.notice {
-                    println!("  then: “{n}”");
-                }
+            if let Some(d) = &p.done
+                && let Some(n) = &d.notice
+            {
+                println!("  then: “{n}”");
             }
             Ok(0)
         }
@@ -336,9 +342,10 @@ fn list(home_dir: &Path) -> Result<i32> {
     Ok(0)
 }
 
-fn open_palette() -> Result<i32> {
+fn open_palette(text: &str) -> Result<i32> {
+    let message = if text.is_empty() { "open".to_string() } else { format!("open {text}") };
     if invoke_win::ipc::running() {
-        invoke_win::ipc::send("open").map_err(|e| anyhow!(e))?;
+        invoke_win::ipc::send(&message).map_err(|e| anyhow!(e))?;
         return Ok(0);
     }
     let exe = std::env::current_exe()?;

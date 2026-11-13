@@ -72,24 +72,22 @@ impl Parser {
                 _ => Effect::None,
             };
         }
-        if let Some(re) = &self.progress_re {
-            if let Some(c) = re.captures(line) {
-                if let Some(p) = c.name("pct").and_then(|m| m.as_str().parse::<f32>().ok()) {
-                    self.progress = Some((p / 100.0).clamp(0.0, 1.0));
-                } else if let (Some(d), Some(t)) = (
-                    c.name("done").and_then(|m| m.as_str().parse::<f32>().ok()),
-                    c.name("total").and_then(|m| m.as_str().parse::<f32>().ok()),
-                ) {
-                    if t > 0.0 {
-                        self.progress = Some((d / t).clamp(0.0, 1.0));
-                    }
-                }
+        if let Some(re) = &self.progress_re
+            && let Some(c) = re.captures(line)
+        {
+            if let Some(p) = c.name("pct").and_then(|m| m.as_str().parse::<f32>().ok()) {
+                self.progress = Some((p / 100.0).clamp(0.0, 1.0));
+            } else if let (Some(d), Some(t)) =
+                (c.name("done").and_then(|m| m.as_str().parse::<f32>().ok()), c.name("total").and_then(|m| m.as_str().parse::<f32>().ok()))
+                && t > 0.0
+            {
+                self.progress = Some((d / t).clamp(0.0, 1.0));
             }
         }
-        if let Some(re) = &self.count_re {
-            if re.is_match(line) {
-                self.count += 1;
-            }
+        if let Some(re) = &self.count_re
+            && re.is_match(line)
+        {
+            self.count += 1;
         }
         Effect::None
     }

@@ -18,7 +18,7 @@ pub fn read(name: &str) -> Result<String, String> {
         let c = &*cred;
         let bytes = std::slice::from_raw_parts(c.CredentialBlob, c.CredentialBlobSize as usize);
         let value = if bytes.len() % 2 == 0 && !bytes.is_empty() {
-            let words: Vec<u16> = bytes.chunks_exact(2).map(|w| u16::from_le_bytes([w[0], w[1]])).collect();
+            let words: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|w| u16::from_le_bytes([w[0], w[1]])).collect();
             String::from_utf16(&words).unwrap_or_else(|_| String::from_utf8_lossy(bytes).into_owned())
         } else {
             String::from_utf8_lossy(bytes).into_owned()

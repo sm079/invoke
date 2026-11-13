@@ -48,7 +48,14 @@ pub fn import(src: &Path, home: &Path, force: bool) -> Result<()> {
     std::fs::create_dir_all(home)?;
     std::fs::write(&invoke_toml, render_settings(&out))?;
     std::fs::write(&aliases_toml, render_aliases(&out))?;
-    println!("Wrote {} ({} vars, {} hotkeys) and {} ({} aliases).", invoke_toml.display(), out.vars.len(), out.hotkeys.len(), aliases_toml.display(), out.aliases.len());
+    println!(
+        "Wrote {} ({} vars, {} hotkeys) and {} ({} aliases).",
+        invoke_toml.display(),
+        out.vars.len(),
+        out.hotkeys.len(),
+        aliases_toml.display(),
+        out.aliases.len()
+    );
     for n in &out.notes {
         println!("note: {n}");
     }
@@ -312,18 +319,18 @@ fn parse_commands(text: &str, out: &mut Imported) {
         }
         let line = strip_comment(raw);
         // Top-level variable: comfy := "…"
-        if !raw.starts_with(char::is_whitespace) {
-            if let Some((name, value)) = line.split_once(":=") {
-                let name = name.trim();
-                if name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.is_empty() {
-                    match eval(value.trim(), &out.vars) {
-                        Ok(e) => {
-                            out.vars.insert(snake(name), e);
-                        }
-                        Err(e) => out.notes.push(format!("{name}: {e}")),
+        if !raw.starts_with(char::is_whitespace)
+            && let Some((name, value)) = line.split_once(":=")
+        {
+            let name = name.trim();
+            if name.chars().all(|c| c.is_alphanumeric() || c == '_') && !name.is_empty() {
+                match eval(value.trim(), &out.vars) {
+                    Ok(e) => {
+                        out.vars.insert(snake(name), e);
                     }
-                    continue;
+                    Err(e) => out.notes.push(format!("{name}: {e}")),
                 }
+                continue;
             }
         }
         let t = line.trim();
@@ -336,8 +343,15 @@ fn parse_commands(text: &str, out: &mut Imported) {
             }
             let name = args[0].trim_matches(['"', '\'']).to_string();
             if args[1].contains("A_LineFile") || args[1].contains("A_ScriptDir") {
-                out.aliases.push(Alias { name, target: "{home}".into(), verb: None, title: Some("Invoke home".into()), group: group.clone() });
-                out.notes.push("An alias that edited the AutoHotkey config now opens the Invoke home folder (built-in: invoke.config).".into());
+                out.aliases.push(Alias {
+                    name,
+                    target: "{home}".into(),
+                    verb: None,
+                    title: Some("Invoke home".into()),
+                    group: group.clone(),
+                });
+                out.notes
+                    .push("An alias that edited the AutoHotkey config now opens the Invoke home folder (built-in: invoke.config).".into());
                 continue;
             }
             match eval(&args[1], &out.vars) {
@@ -460,7 +474,9 @@ fn render_settings(out: &Imported) -> String {
 }
 
 fn render_aliases(out: &Imported) -> String {
-    let mut s = String::from("# Imported from an AutoHotkey palette config. A string is the target; a\n# table can add a title, a verb (\"edit\", \"runas\") or a group.\n");
+    let mut s = String::from(
+        "# Imported from an AutoHotkey palette config. A string is the target; a\n# table can add a title, a verb (\"edit\", \"runas\") or a group.\n",
+    );
     let mut current: Option<&str> = None;
     let width = out.aliases.iter().map(|a| a.name.len()).max().unwrap_or(0);
     for a in &out.aliases {
@@ -468,7 +484,8 @@ fn render_aliases(out: &Imported) -> String {
             current = a.group.as_deref();
             let _ = writeln!(s, "\n# {}", current.unwrap_or("Aliases"));
         }
-        let name = if a.name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') { a.name.clone() } else { format!("\"{}\"", a.name) };
+        let name =
+            if a.name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') { a.name.clone() } else { format!("\"{}\"", a.name) };
         let mut fields = vec![format!("open = {}", toml_str(&a.target))];
         if let Some(t) = &a.title {
             fields.push(format!("title = \"{t}\""));
@@ -524,12 +541,21 @@ mod tests {
         assert_eq!(out.vars["default_dir"], "D:\\Files");
         assert_eq!(out.vars["projects_dir"], "D:\\Repos");
         assert_eq!(out.env_remove, vec!["A", "B", "C"]);
-        assert_eq!(out.aliases[0], Alias { name: "rp".into(), target: "D:\\Repos".into(), verb: None, title: None, group: Some("Folders".into()) });
+        assert_eq!(
+            out.aliases[0],
+            Alias { name: "rp".into(), target: "D:\\Repos".into(), verb: None, title: None, group: Some("Folders".into()) }
+        );
         assert_eq!(out.aliases[1].target, "{vars.comfy}\\output");
         assert_eq!(out.aliases[1].group.as_deref(), Some("ComfyUI"));
         assert_eq!(out.aliases[2].target, "{home}");
         assert_eq!(out.hotkey.as_deref(), Some("Alt+C"));
-        assert_eq!(out.hotkeys, vec![("Ctrl+Win+-".to_string(), "window.opacity -10%".to_string()), ("Alt+LButton".to_string(), "mouse.right-click".to_string())]);
+        assert_eq!(
+            out.hotkeys,
+            vec![
+                ("Ctrl+Win+-".to_string(), "window.opacity -10%".to_string()),
+                ("Alt+LButton".to_string(), "mouse.right-click".to_string())
+            ]
+        );
         assert!(out.notes.iter().any(|n| n.contains("1 regex commands")));
 
         // The result loads as a home folder.

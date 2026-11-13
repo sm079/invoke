@@ -48,7 +48,11 @@ pub fn check(home_dir: &Path, update: bool) -> Result<i32> {
                 _ => new_expects.push(Some(sig)),
             }
         }
-        let changed = entry.examples.iter().zip(&new_expects).any(|(e, n)| e.expect.as_ref().map(|x| normalize(x)) != n.as_ref().map(|x| normalize(x)));
+        let changed = entry
+            .examples
+            .iter()
+            .zip(&new_expects)
+            .any(|(e, n)| e.expect.as_ref().map(|x| normalize(x)) != n.as_ref().map(|x| normalize(x)));
         if update && changed {
             write_expects(&entry.file, &new_expects)?;
             updated += 1;
@@ -71,7 +75,9 @@ pub fn check(home_dir: &Path, update: bool) -> Result<i32> {
 fn signature(home: &Home, input: &str) -> Result<String, String> {
     let ctx = Context { here: Some(home.root.join("example-folder")), ..Default::default() };
     match resolve(home, input) {
-        Resolution::Entry { entry, args, input } => build(home, entry, &args, &ctx, &input).map(|p| p.signature(&home.root)).map_err(|e| e.to_string()),
+        Resolution::Entry { entry, args, input } => {
+            build(home, entry, &args, &ctx, &input).map(|p| p.signature(&home.root)).map_err(|e| e.to_string())
+        }
         Resolution::Invalid { error, .. } => Err(error.to_string()),
         Resolution::Unknown(w) => Err(format!("no command called {w}")),
         _ => Err("not a command".into()),

@@ -40,25 +40,21 @@ pub fn line_hint(text: &str, needle: &str) -> Option<usize> {
 /// message with a suggestion.
 pub fn humanize_toml_error(message: &str) -> String {
     let message = message.trim();
-    if let Some(rest) = message.strip_prefix("unknown field `") {
-        if let Some((field, expected)) = rest.split_once('`') {
-            let options: Vec<&str> = expected.split('`').skip(1).step_by(2).collect();
-            let best = options
-                .iter()
-                .map(|o| (strsim::damerau_levenshtein(field, o), *o))
-                .filter(|(d, _)| *d <= 2)
-                .min();
-            return match best {
-                Some((_, o)) => format!("“{field}” isn't a setting. Did you mean “{o}”?"),
-                None => format!("“{field}” isn't a setting here. Valid settings: {}.", options.join(", ")),
-            };
-        }
+    if let Some(rest) = message.strip_prefix("unknown field `")
+        && let Some((field, expected)) = rest.split_once('`')
+    {
+        let options: Vec<&str> = expected.split('`').skip(1).step_by(2).collect();
+        let best = options.iter().map(|o| (strsim::damerau_levenshtein(field, o), *o)).filter(|(d, _)| *d <= 2).min();
+        return match best {
+            Some((_, o)) => format!("“{field}” isn't a setting. Did you mean “{o}”?"),
+            None => format!("“{field}” isn't a setting here. Valid settings: {}.", options.join(", ")),
+        };
     }
-    if let Some(rest) = message.strip_prefix("unknown variant `") {
-        if let Some((value, expected)) = rest.split_once('`') {
-            let options: Vec<&str> = expected.split('`').skip(1).step_by(2).collect();
-            return format!("“{value}” isn't allowed here. Use one of: {}.", options.join(", "));
-        }
+    if let Some(rest) = message.strip_prefix("unknown variant `")
+        && let Some((value, expected)) = rest.split_once('`')
+    {
+        let options: Vec<&str> = expected.split('`').skip(1).step_by(2).collect();
+        return format!("“{value}” isn't allowed here. Use one of: {}.", options.join(", "));
     }
     let mut chars = message.chars();
     match chars.next() {

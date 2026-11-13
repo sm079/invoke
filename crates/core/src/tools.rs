@@ -144,18 +144,24 @@ fn expand_simple(s: &str, home_root: &Path, vars: &IndexMap<String, String>) -> 
 /// Resolve a program for running scripts: a declared tool if there is one,
 /// otherwise the name on PATH, with Windows PowerShell as the last resort
 /// for `.ps1` files.
-pub fn resolve_runtime(name: &str, tools: &IndexMap<String, Tool>, lock: &Lock, home_root: &Path, vars: &IndexMap<String, String>) -> Result<PathBuf, String> {
+pub fn resolve_runtime(
+    name: &str,
+    tools: &IndexMap<String, Tool>,
+    lock: &Lock,
+    home_root: &Path,
+    vars: &IndexMap<String, String>,
+) -> Result<PathBuf, String> {
     if let Some(t) = tools.get(name) {
         let found = resolve(t, lock, home_root, vars);
-        if found.is_err() && name == "pwsh" {
-            if let Ok(p) = which::which("powershell") {
-                return Ok(p);
-            }
+        if found.is_err()
+            && name == "pwsh"
+            && let Ok(p) = which::which("powershell")
+        {
+            return Ok(p);
         }
         return found;
     }
-    which::which(name).or_else(|e| {
-        if name == "pwsh" { which::which("powershell") } else { Err(e) }
-    })
-    .map_err(|_| format!("{name} isn't installed or isn't on PATH"))
+    which::which(name)
+        .or_else(|e| if name == "pwsh" { which::which("powershell") } else { Err(e) })
+        .map_err(|_| format!("{name} isn't installed or isn't on PATH"))
 }

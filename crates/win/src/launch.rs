@@ -24,10 +24,7 @@ pub fn open(target: &str, verb: Option<&str>) -> Result<(), String> {
 fn open_sta(target: &str, verb: Option<&str>) -> Result<(), String> {
     let file = crate::wide(target);
     let verb_w = verb.map(crate::wide);
-    let dir = Path::new(target)
-        .is_file()
-        .then(|| Path::new(target).parent().map(|p| crate::wide(&p.to_string_lossy())))
-        .flatten();
+    let dir = Path::new(target).is_file().then(|| Path::new(target).parent().map(|p| crate::wide(&p.to_string_lossy()))).flatten();
     let mut info = SHELLEXECUTEINFOW {
         cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
