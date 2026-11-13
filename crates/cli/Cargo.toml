@@ -1,0 +1,22 @@
+[package]
+name = "invoke-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "invoke"
+path = "src/main.rs"
+
+[dependencies]
+invoke-core.workspace = true
+invoke-run.workspace = true
+invoke-tools.workspace = true
+invoke-win.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+regex.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
