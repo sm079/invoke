@@ -225,7 +225,12 @@ struct ToolRaw {
 #[serde(untagged)]
 enum SourceRaw {
     Name(String),
-    GitHub { github: String, asset: String },
+    GitHub {
+        github: String,
+        asset: String,
+        #[serde(default)]
+        tag: Option<String>,
+    },
     Url { url: String, sha256: String },
 }
 
@@ -463,12 +468,12 @@ fn load_tools(root: &Path, home: &mut Home, diags: &mut Vec<Diagnostic>) {
                 diags.push(err(line_hint(&text, "source"), format!("source = \"{s}\": use \"system\", {{ github = \"owner/repo\", asset = \"…\" }} or {{ url = \"…\", sha256 = \"…\" }}.")));
                 continue;
             }
-            SourceRaw::GitHub { github, asset } => {
+            SourceRaw::GitHub { github, asset, tag } => {
                 if !github.contains('/') {
                     diags.push(err(line_hint(&text, "github"), format!("github = \"{github}\" should be \"owner/repo\".")));
                     continue;
                 }
-                Source::GitHub { repo: github, asset }
+                Source::GitHub { repo: github, asset, tag }
             }
             SourceRaw::Url { url, sha256 } => Source::Url { url, sha256 },
         };

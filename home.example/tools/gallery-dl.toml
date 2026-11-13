@@ -1,5 +1,5 @@
 exe      = "gallery-dl.exe"
-source   = { github = "mikf/gallery-dl", asset = "gallery-dl.exe" }
+source   = { github = "gdl-org/builds", asset = "gallery-dl_windows.exe" }   # official Windows builds
 update   = "weekly"
 args     = ["--config-ignore", "--config", '{home}\tools\gallery-dl.json']
 count    = '^[A-Za-z]:\\'                       # gallery-dl prints each saved file's path

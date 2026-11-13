@@ -39,6 +39,10 @@ pub fn list(home: &Home) -> Vec<ToolStatus> {
 struct Release {
     tag_name: String,
     assets: Vec<Asset>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -75,6 +79,23 @@ fn get_release(repo: &str, tag: Option<&str>) -> Result<Release, String> {
         other => format!("{repo}: {other}"),
     })?;
     resp.body_mut().read_json::<Release>().map_err(|e| format!("{repo}: unexpected reply from GitHub: {e}"))
+}
+
+/// The newest release, or with `tag_pattern` the newest whose tag matches.
+fn newest_release(repo: &str, tag_pattern: Option<&str>) -> Result<Release, String> {
+    let Some(pattern) = tag_pattern else { return get_release(repo, None) };
+    let glob = GlobBuilder::new(pattern).build().map_err(|e| e.to_string())?.compile_matcher();
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
+    let mut req = agent().get(&url).header("Accept", "application/vnd.github+json");
+    if let Ok(token) = std::env::var("GITHUB_TOKEN") {
+        req = req.header("Authorization", &format!("Bearer {token}"));
+    }
+    let mut resp = req.call().map_err(|e| format!("{repo}: {e}"))?;
+    let releases: Vec<Release> = resp.body_mut().read_json().map_err(|e| format!("{repo}: unexpected reply from GitHub: {e}"))?;
+    releases
+        .into_iter()
+        .find(|r| !r.draft && !r.prerelease && glob.is_match(&r.tag_name))
+        .ok_or_else(|| format!("{repo}: no release with a tag matching “{pattern}”"))
 }
 
 /// The asset matching `pattern`; when several match, the highest name wins.
@@ -276,8 +297,8 @@ pub fn sync(home: &Home, only: Option<&str>, log: &mut dyn FnMut(&str)) -> Resul
                     lock.tools.insert(tool.name.clone(), fresh);
                     Ok(())
                 }
-                (None, Source::GitHub { repo, asset }) => {
-                    let release = get_release(repo, None)?;
+                (None, Source::GitHub { repo, asset, tag }) => {
+                    let release = newest_release(repo, tag.as_deref())?;
                     let a = pick_asset(&release, asset)?;
                     let expected = a.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string);
                     let fresh = install(home, tool, &release.tag_name, &a.browser_download_url, &a.name, a.size, expected.as_deref(), log)?;
@@ -301,12 +322,12 @@ pub fn update(home: &Home, only: Option<&str>, log: &mut dyn FnMut(&str)) -> Res
     let mut lock = home.lock.clone();
     let mut errors = Vec::new();
     for tool in managed(home, only)? {
-        let Source::GitHub { repo, asset } = &tool.source else {
+        let Source::GitHub { repo, asset, tag } = &tool.source else {
             log(&format!("  {} comes from a fixed URL; change it in tools\\{}.toml", tool.name, tool.name));
             continue;
         };
         let result = (|| -> Result<(), String> {
-            let release = get_release(repo, None)?;
+            let release = newest_release(repo, tag.as_deref())?;
             let current = lock.tools.get(&tool.name).cloned();
             if let Some(c) = &current
                 && c.version == sanitize_version(&release.tag_name)
@@ -419,6 +440,8 @@ mod tests {
 
     fn release(names: &[&str]) -> Release {
         Release {
+            draft: false,
+            prerelease: false,
             tag_name: "v1".into(),
             assets: names
                 .iter()

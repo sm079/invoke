@@ -1,3 +1,4 @@
 exe    = '*\bin\ffmpeg.exe'                      # path inside the downloaded archive
-source = { github = "BtbN/FFmpeg-Builds", asset = "ffmpeg-n*-win64-gpl-[0-9]*.zip" }
+source = { github = "FFmpeg-Builds/FFmpeg-Builds", asset = "ffmpeg-n*-win64-gpl-[0-9]*.zip", tag = "autobuild-*" }
+# "latest" is a rolling release whose files change daily; dated autobuilds don't.
 update = "monthly"
