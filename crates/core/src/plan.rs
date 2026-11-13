@@ -376,11 +376,16 @@ impl Plan {
                         head.push_str(&format!("  ⚠ {e}"));
                     }
                     lines.push(head);
+                    let script = r.params_json.is_some();
                     if !r.base_args.is_empty() {
-                        lines.push(format!("     {}   (from the tool)", join_args(&r.base_args)));
+                        let from = if script { "how the script is started" } else { "from the tool" };
+                        lines.push(format!("     {}   ({from})", join_args(&r.base_args)));
                     }
                     if !r.args.is_empty() {
                         lines.push(format!("     {}", join_args(&r.args)));
+                    }
+                    if let Some(json) = r.params_json.as_deref().filter(|j| *j != "{}") {
+                        lines.push(format!("     parameters {json}"));
                     }
                 }
                 Step::Shell { script, cwd } => {
