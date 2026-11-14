@@ -97,6 +97,9 @@ pub struct App {
     pub dark: Cell<bool>,
     reload_timer: slint::Timer,
     watcher: RefCell<Option<crate::watch::Watcher>>,
+    /// Glass, dark and the two windows it was last applied to; applying it
+    /// again restarts the blur, so it's only done when something changed.
+    glass_applied: Cell<(bool, bool, isize, isize)>,
 }
 
 pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
@@ -125,6 +128,7 @@ pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
         dark: Cell::new(true),
         reload_timer: slint::Timer::default(),
         watcher: RefCell::new(None),
+        glass_applied: Cell::new((false, false, 0, 0)),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     app.wire();
@@ -134,9 +138,15 @@ pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
         Ok(w) => *app.watcher.borrow_mut() = Some(w),
         Err(e) => app.notices.hud("bad", "Can't watch the home folder", &e.to_string()),
     }
-    if open_now {
-        app.show(invoke_win::context::foreground());
-    }
+    // Windows exist only once the event loop runs.
+    let _ = slint::invoke_from_event_loop(move || {
+        with_app(|a| {
+            a.prepare_windows();
+            if open_now {
+                a.show(invoke_win::context::foreground());
+            }
+        })
+    });
     slint::run_event_loop_until_quit()?;
     Ok(())
 }
@@ -248,14 +258,36 @@ impl App {
     /// rather than see-through over a flat fill; checked on every show.
     fn apply_glass(&self) {
         let glass = self.home().translucent && invoke_win::theme::blur_available();
+        let dark = self.dark.get();
+        let raw = self.state.borrow().hwnd;
+        let now = (glass, dark, raw, self.notices.hwnd());
+        if self.glass_applied.replace(now) == now {
+            return;
+        }
         for theme in [self.ui.global::<Theme>(), self.notices.win.global::<Theme>()] {
             theme.set_glass(glass);
         }
-        self.notices.set_glass(glass, self.dark.get());
-        let raw = self.state.borrow().hwnd;
+        self.notices.set_glass(glass, dark);
         if raw != 0 {
-            set_glass(raw, glass, self.dark.get());
+            set_glass(raw, glass, dark);
         }
+    }
+
+    /// Create and style both windows offscreen at start-up, so the first
+    /// time each is seen it already has its corners, glass and shadow.
+    fn prepare_windows(&self) {
+        self.notices.prepare();
+        if self.state.borrow().hwnd == 0 {
+            self.ui.window().set_position(slint::PhysicalPosition::new(-32000, -32000));
+            if self.ui.show().is_ok() {
+                if let Some(raw) = hwnd_of(self.ui.window()) {
+                    invoke_win::window::style_popup(raw, self.dark.get(), true);
+                    self.state.borrow_mut().hwnd = raw;
+                }
+                let _ = self.ui.hide();
+            }
+        }
+        self.apply_glass();
     }
 
     fn apply_home(&self, home: Home, diagnostics: Vec<Diagnostic>, first: bool) {
@@ -548,6 +580,8 @@ impl App {
         let y = wa.top + (wa.height as f32 * 0.22) as i32;
         self.ui.window().set_position(slint::PhysicalPosition::new(x, y));
         self.refresh();
+        // Glass goes on before the window shows, never after.
+        self.apply_glass();
         if self.ui.show().is_err() {
             return;
         }
@@ -555,8 +589,8 @@ impl App {
             if self.state.borrow().hwnd != raw {
                 invoke_win::window::style_popup(raw, self.dark.get(), true);
                 self.state.borrow_mut().hwnd = raw;
+                self.apply_glass();
             }
-            self.apply_glass();
             invoke_win::window::set_topmost(raw);
             invoke_win::window::activate(raw);
         }

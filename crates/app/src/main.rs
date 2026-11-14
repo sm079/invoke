@@ -20,10 +20,10 @@ fn main() {
         .renderer_name("software".into())
         .with_winit_window_attributes_hook(|attrs| {
             use slint::winit_030::winit::platform::windows::WindowAttributesExtWindows;
-            // Notices must never take focus from what you're typing in.
-            let notices = attrs.title == "Invoke notices";
-            let attrs = attrs.with_skip_taskbar(true).with_resizable(false);
-            if notices { attrs.with_active(false) } else { attrs }
+            // Both windows are first shown offscreen at start-up, to be
+            // styled before anyone sees them; that mustn't take focus.
+            // Later the palette activates itself and notices never do.
+            attrs.with_skip_taskbar(true).with_resizable(false).with_active(false)
         })
         .select()
         .map_err(anyhow::Error::from)

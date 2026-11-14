@@ -1,7 +1,9 @@
 //! Window utilities: focus, placement, always-on-top, opacity, DWM styling.
 
 use windows::Win32::Foundation::{COLORREF, POINT, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
@@ -142,7 +144,9 @@ pub fn next_alpha(current: i32, percent: i32) -> i32 {
 }
 
 /// Rounded corners and dark title-bar colours for an undecorated popup;
-/// `tool` keeps it off the taskbar and Alt+Tab.
+/// `tool` keeps it off the taskbar and Alt+Tab. It appears and disappears
+/// at once: DWM draws no backdrop blur or shadow during its fade, so they
+/// would pop in a quarter of a second after the window.
 pub fn style_popup(raw: isize, dark: bool, tool: bool) {
     unsafe {
         let h = hwnd(raw);
@@ -150,6 +154,8 @@ pub fn style_popup(raw: isize, dark: bool, tool: bool) {
         let _ = DwmSetWindowAttribute(h, DWMWA_WINDOW_CORNER_PREFERENCE, &corner as *const _ as _, 4);
         let dark_flag: i32 = dark as i32;
         let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_flag as *const _ as _, 4);
+        let no_fade: i32 = 1;
+        let _ = DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &no_fade as *const _ as _, 4);
         if tool {
             let ex = GetWindowLongPtrW(h, GWL_EXSTYLE);
             SetWindowLongPtrW(h, GWL_EXSTYLE, (ex | WS_EX_TOOLWINDOW.0 as isize) & !(WS_EX_APPWINDOW.0 as isize));
