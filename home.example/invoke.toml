@@ -1,9 +1,12 @@
 # Invoke settings. Commands live in commands\, programs in tools\,
 # one-line shortcuts in aliases.toml.
+# `invoke.set` in the palette (or `invoke set` in a terminal) lists the
+# settings below with their values and changes them in this file.
 
 [palette]
 hotkey = "Alt+C"
 theme = "system"                     # system, dark or light
+translucent = false                  # frosted glass: palette and notices blur what's behind them
 
 [vars]
 repos       = '~\Repos'
@@ -25,3 +28,7 @@ py  = "uv"                           # tool that runs .py scripts
 "Ctrl+Win+-" = "window.opacity -10%"
 # "Alt+LButton" = "mouse.right-click"  # Alt+click as right-click
 # "Ctrl+Alt+M"  = "dl"                 # any input works as a hotkey target
+
+[shortcuts]
+enabled = true                       # false switches off everything in [hotkeys] but invoke.set keys
+off = []                             # switched-off shortcuts, by what they run: "window.opacity", "mouse.right-click"

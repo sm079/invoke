@@ -8,6 +8,7 @@ use invoke_core::input::{Resolution, recognizers, resolve, split};
 use invoke_core::matcher::{Item, ItemKind, Ranker};
 use invoke_core::model::{BUILTINS, EntryKind, StepDef};
 use invoke_core::plan::{Context, Step, build};
+use invoke_core::settings::{self, Setting};
 use invoke_core::{Args, Entry, Home, Mode};
 
 use crate::Row;
@@ -232,6 +233,11 @@ pub fn build_view(home: &Home, query: &str, ctx: &Context, usage: &Usage, ranker
         return view;
     }
 
+    let (first, after) = split(trimmed);
+    if first.eq_ignore_ascii_case("invoke.set") {
+        return settings_view(home, after);
+    }
+
     let items = items(home);
     let here = ctx.here.as_ref().map(|h| h.to_string_lossy().to_string());
     let hits = ranker.rank(trimmed, &items, usage, here.as_deref(), 8);
@@ -322,5 +328,125 @@ fn push_hit(home: &Home, view: &mut View, item: &Item, hit: &invoke_core::matche
             let input = typed.map(str::to_string).unwrap_or_else(|| entry.name.clone());
             view.item(row, Act::Entry { name: entry.name.clone(), input });
         }
+    }
+}
+
+fn setting_row(s: &Setting, typed: &str) -> Row {
+    let typed = typed.to_lowercase();
+    let (hl, rest) = if !typed.is_empty() && s.name.starts_with(&typed) { s.name.split_at(typed.len()) } else { ("", s.name.as_str()) };
+    let icon = match s.name.as_str() {
+        "translucent" => "layers",
+        n if n.starts_with("window.") => "window",
+        _ => "gear",
+    };
+    Row {
+        title: s.title.clone().into(),
+        detail: s.detail.clone().into(),
+        meta: s.value.clone().into(),
+        key_hl: hl.into(),
+        key_rest: rest.into(),
+        icon: icon.into(),
+        ..Default::default()
+    }
+}
+
+/// `invoke.set …`: every setting with its value, narrowed by what's typed.
+/// Enter flips the selected one; a typed value shows exactly what it sets.
+pub fn settings_view(home: &Home, rest: &str) -> View {
+    let mut view = View::default();
+    let (name, value) = split(rest.trim());
+    let all = settings::all(home);
+    let set = |name: &str, value: &str| Act::Builtin("invoke.set".into(), format!("{name} {value}").trim().to_string());
+
+    if !value.trim().is_empty() {
+        let current = all.iter().find(|s| s.name.eq_ignore_ascii_case(name));
+        match settings::change(home, name, value) {
+            Ok(c) => {
+                view.header("Change");
+                let mut row = setting_row(current.unwrap_or(&all[0]), name);
+                row.detail = format!("Enter sets it to {}", c.value).into();
+                view.item(row, set(&c.name, value.trim()));
+            }
+            Err(e) => {
+                view.message = e;
+                if let Some(s) = current {
+                    view.header(s.group);
+                    view.item(setting_row(s, name), set(&s.name, ""));
+                }
+            }
+        }
+        return view;
+    }
+
+    let filter = name.to_lowercase();
+    let mut group = "";
+    for s in all.iter().filter(|s| s.name.contains(&filter) || s.title.to_lowercase().contains(&filter)) {
+        if s.group != group {
+            view.header(s.group);
+            group = s.group;
+        }
+        view.item(setting_row(s, &filter), set(&s.name, ""));
+    }
+    if view.rows.is_empty() {
+        view.message = format!("No setting matches “{name}”.");
+    }
+    view
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn home() -> (tempfile::TempDir, Home) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("invoke.toml"),
+            "[palette]\ntranslucent = true\n\
+             [hotkeys]\n\"Ctrl+Win+=\" = \"window.opacity +10%\"\n\"Alt+LButton\" = \"mouse.right-click\"\n\
+             [shortcuts]\noff = [\"mouse.right-click\"]\n",
+        )
+        .unwrap();
+        let r = invoke_core::load(dir.path());
+        assert!(r.ok(), "{:?}", r.diagnostics);
+        (dir, r.home)
+    }
+
+    fn titles(v: &View) -> Vec<String> {
+        v.rows.iter().map(|r| if r.header { format!("# {}", r.title) } else { format!("{} = {}", r.title, r.meta) }).collect()
+    }
+
+    #[test]
+    fn lists_settings_with_values() {
+        let (_d, home) = home();
+        let v = build_view(&home, "invoke.set ", &Context::default(), &Usage::default(), &mut Ranker::default());
+        assert_eq!(
+            titles(&v),
+            [
+                "# Appearance",
+                "Translucent = on",
+                "Theme = system",
+                "# Shortcuts",
+                "All shortcuts = on",
+                "Window opacity keys = on",
+                "Alt+click as right-click = off",
+            ]
+        );
+        let Some(Act::Builtin(name, arg)) = &v.acts[1] else { panic!() };
+        assert_eq!((name.as_str(), arg.as_str()), ("invoke.set", "translucent"));
+    }
+
+    #[test]
+    fn narrows_by_name_or_title_and_previews_a_value() {
+        let (_d, home) = home();
+        let v = build_view(&home, "invoke.set click", &Context::default(), &Usage::default(), &mut Ranker::default());
+        assert_eq!(titles(&v), ["# Shortcuts", "Alt+click as right-click = off"]);
+
+        let v = build_view(&home, "invoke.set translucent off", &Context::default(), &Usage::default(), &mut Ranker::default());
+        assert_eq!(v.rows[1].detail.as_str(), "Enter sets it to off");
+        let Some(Act::Builtin(_, arg)) = &v.acts[1] else { panic!() };
+        assert_eq!(arg, "translucent off");
+
+        let v = build_view(&home, "invoke.set translucent 50", &Context::default(), &Usage::default(), &mut Ranker::default());
+        assert!(v.message.contains("on or off"), "{}", v.message);
     }
 }

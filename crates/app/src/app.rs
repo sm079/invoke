@@ -53,6 +53,13 @@ pub fn hwnd_of(window: &slint::Window) -> Option<isize> {
     }
 }
 
+/// Frosted glass behind a window, tinted for the theme. The panel colour
+/// (`Theme.panel`) is drawn over it, part transparent.
+pub fn set_glass(raw: isize, on: bool, dark: bool) {
+    let tint = if dark { (0x20, 0x20, 0x20, 0x30) } else { (0xf3, 0xf3, 0xf3, 0x30) };
+    invoke_win::window::acrylic(raw, on.then_some(tint));
+}
+
 enum HotAction {
     Palette,
     Input(String),
@@ -90,6 +97,9 @@ pub struct App {
     pub dark: Cell<bool>,
     reload_timer: slint::Timer,
     watcher: RefCell<Option<crate::watch::Watcher>>,
+    /// Glass, dark and the two windows it was last applied to; applying it
+    /// again restarts the blur, so it's only done when something changed.
+    glass_applied: Cell<(bool, bool, isize, isize)>,
 }
 
 pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
@@ -118,6 +128,7 @@ pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
         dark: Cell::new(true),
         reload_timer: slint::Timer::default(),
         watcher: RefCell::new(None),
+        glass_applied: Cell::new((false, false, 0, 0)),
     });
     APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     app.wire();
@@ -127,9 +138,15 @@ pub fn run(home_dir: PathBuf, open_now: bool) -> anyhow::Result<()> {
         Ok(w) => *app.watcher.borrow_mut() = Some(w),
         Err(e) => app.notices.hud("bad", "Can't watch the home folder", &e.to_string()),
     }
-    if open_now {
-        app.show(invoke_win::context::foreground());
-    }
+    // Windows exist only once the event loop runs.
+    let _ = slint::invoke_from_event_loop(move || {
+        with_app(|a| {
+            a.prepare_windows();
+            if open_now {
+                a.show(invoke_win::context::foreground());
+            }
+        })
+    });
     slint::run_event_loop_until_quit()?;
     Ok(())
 }
@@ -236,6 +253,43 @@ impl App {
         }
     }
 
+    /// Frosted glass for the palette and the notices. While Windows won't
+    /// draw blur (transparency effects off, energy saver on) they stay solid
+    /// rather than see-through over a flat fill; checked on every show.
+    fn apply_glass(&self) {
+        let glass = self.home().translucent && invoke_win::theme::blur_available();
+        let dark = self.dark.get();
+        let raw = self.state.borrow().hwnd;
+        let now = (glass, dark, raw, self.notices.hwnd());
+        if self.glass_applied.replace(now) == now {
+            return;
+        }
+        for theme in [self.ui.global::<Theme>(), self.notices.win.global::<Theme>()] {
+            theme.set_glass(glass);
+        }
+        self.notices.set_glass(glass, dark);
+        if raw != 0 {
+            set_glass(raw, glass, dark);
+        }
+    }
+
+    /// Create and style both windows offscreen at start-up, so the first
+    /// time each is seen it already has its corners, glass and shadow.
+    fn prepare_windows(&self) {
+        self.notices.prepare();
+        if self.state.borrow().hwnd == 0 {
+            self.ui.window().set_position(slint::PhysicalPosition::new(-32000, -32000));
+            if self.ui.show().is_ok() {
+                if let Some(raw) = hwnd_of(self.ui.window()) {
+                    invoke_win::window::style_popup(raw, self.dark.get(), true);
+                    self.state.borrow_mut().hwnd = raw;
+                }
+                let _ = self.ui.hide();
+            }
+        }
+        self.apply_glass();
+    }
+
     fn apply_home(&self, home: Home, diagnostics: Vec<Diagnostic>, first: bool) {
         let ok = diagnostics.is_empty();
         if ok || first {
@@ -245,6 +299,7 @@ impl App {
         }
         *self.diagnostics.borrow_mut() = diagnostics;
         self.apply_theme();
+        self.apply_glass();
         self.register_hotkeys();
         self.tray.set_hotkey(self.home().hotkey.clone().into());
         self.update_banner(!ok && !first);
@@ -286,6 +341,9 @@ impl App {
             Err(e) => self.notices.hud("bad", "Palette hotkey not set", &e),
         }
         for (spec, input) in &home.hotkeys {
+            if !home.shortcut_on(input) {
+                continue;
+            }
             match invoke_win::hotkey::parse(spec) {
                 Ok(Binding::AltClick) => {
                     bindings.push(Binding::AltClick);
@@ -522,6 +580,8 @@ impl App {
         let y = wa.top + (wa.height as f32 * 0.22) as i32;
         self.ui.window().set_position(slint::PhysicalPosition::new(x, y));
         self.refresh();
+        // Glass goes on before the window shows, never after.
+        self.apply_glass();
         if self.ui.show().is_err() {
             return;
         }
@@ -529,6 +589,7 @@ impl App {
             if self.state.borrow().hwnd != raw {
                 invoke_win::window::style_popup(raw, self.dark.get(), true);
                 self.state.borrow_mut().hwnd = raw;
+                self.apply_glass();
             }
             invoke_win::window::set_topmost(raw);
             invoke_win::window::activate(raw);
@@ -658,6 +719,19 @@ impl App {
             }
             Some(Act::Search(t)) => (format!("Search the web for “{}”", invoke_core::text::truncate(&t, 50)), String::new()),
             Some(Act::CreateAlias(n)) => (format!("Add “{n}” to aliases.toml"), String::new()),
+            Some(Act::Builtin(n, arg)) if n == "invoke.set" && !arg.is_empty() => {
+                let (name, value) = invoke_core::input::split(&arg);
+                match invoke_core::settings::change(&home, name, value) {
+                    Ok(c) => {
+                        let now = invoke_core::settings::all(&home).into_iter().find(|s| s.name == c.name).map(|s| s.value);
+                        (format!("{}: {} → {}", c.title, now.as_deref().unwrap_or("off"), c.value), String::new())
+                    }
+                    Err(e) => {
+                        warn = true;
+                        (e, String::new())
+                    }
+                }
+            }
             Some(Act::Builtin(n, _)) => {
                 (invoke_core::model::BUILTINS.iter().find(|(b, _)| *b == n).map(|(_, t)| t.to_string()).unwrap_or(n), String::new())
             }
@@ -804,6 +878,7 @@ impl App {
                 self.start(Plan::shell(&home, &ctx, &format!("> {text}"), &text));
             }
             Act::Search(text) => self.run_input(&format!("g {text}"), &ctx, 0),
+            Act::Builtin(name, arg) if name == "invoke.set" => self.palette_set(&arg),
             Act::Builtin(name, arg) => {
                 let source = self.state.borrow().source;
                 self.hide(true);
@@ -841,6 +916,7 @@ impl App {
         match resolve(&home, input) {
             Resolution::Empty => {}
             Resolution::Shell(script) => self.start(Plan::shell(&home, ctx, input, &script)),
+            Resolution::Builtin { name, arg } if name == "invoke.set" => self.palette_set(&arg),
             Resolution::Builtin { name, arg } => {
                 let source = self.state.borrow().source;
                 self.hide(true);
@@ -918,6 +994,14 @@ impl App {
             "invoke.quit" => {
                 let _ = slint::quit_event_loop();
             }
+            "invoke.set" if arg.trim().is_empty() => {
+                // On a hotkey with nothing after it: show the settings.
+                self.show(target);
+                self.set_query("invoke.set ");
+            }
+            "invoke.set" => {
+                self.change_setting(arg);
+            }
             "window.topmost" => match invoke_win::window::toggle_topmost(target) {
                 Some(on) => self.notices.hud(
                     "info",
@@ -938,6 +1022,45 @@ impl App {
             }
             other => self.notices.hud("bad", "Unknown built-in", other),
         }
+    }
+
+    // ---------------------------------------------------------- settings
+
+    /// Write a setting and apply it now rather than waiting for the file
+    /// watcher. Returns whether it changed.
+    fn change_setting(&self, arg: &str) -> bool {
+        let (name, value) = invoke_core::input::split(arg.trim());
+        match invoke_core::settings::apply(&self.home(), name, value) {
+            Ok(change) => {
+                self.reload(false);
+                self.notices.hud("info", &change.headline(), "");
+                true
+            }
+            Err(e) => {
+                self.notices.hud("bad", "Setting not changed", &e);
+                false
+            }
+        }
+    }
+
+    /// Enter on a setting in the palette. The palette stays open so the
+    /// change shows at once and the next one is a keypress away.
+    fn palette_set(&self, arg: &str) {
+        let (name, value) = invoke_core::input::split(arg.trim());
+        if name.is_empty() {
+            self.set_query("invoke.set ");
+            return;
+        }
+        if !self.change_setting(arg) {
+            return;
+        }
+        // With a value typed out, go back to that setting's row to show it.
+        if !value.trim().is_empty() {
+            self.set_query(&format!("invoke.set {name}"));
+        } else {
+            self.refresh();
+        }
+        self.ui.invoke_focus_input();
     }
 
     // ----------------------------------------------------------- helpers

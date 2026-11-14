@@ -93,6 +93,13 @@ enum Cmd {
     /// Used by terminal shims: runs INVOKE_SHIM_INPUT
     #[command(hide = true)]
     ShimRun,
+    /// Show settings, or change one: translucency, theme, which shortcuts are on
+    Set {
+        /// The setting; leave it out to list them all
+        name: Option<String>,
+        /// on, off, a percentage or a theme; leave it out to flip an on/off setting
+        value: Option<String>,
+    },
     /// Ask the running app to reload the home folder
     Reload,
     /// Print the home folder path
@@ -174,6 +181,8 @@ fn run(cli: Cli, home_dir: &Path) -> Result<i32> {
         Some(Cmd::Doctor) => doctor(home_dir),
         Some(Cmd::Shims { path }) => shims(home_dir, path),
         Some(Cmd::Secret { action }) => secret(action),
+        Some(Cmd::Set { name: None, .. }) => show_settings(home_dir),
+        Some(Cmd::Set { name: Some(name), value }) => set(&load_home(home_dir, true)?, &name, value.as_deref().unwrap_or("")),
     }
 }
 
@@ -287,8 +296,13 @@ fn run_input(home_dir: &Path, input: &str, yes: bool) -> Result<i32> {
     Ok(code)
 }
 
-fn builtin(home: &Home, name: &str, _arg: &str) -> Result<i32> {
+fn builtin(home: &Home, name: &str, arg: &str) -> Result<i32> {
     match name {
+        "invoke.set" if arg.trim().is_empty() => return show_settings(&home.root),
+        "invoke.set" => {
+            let (name, value) = invoke_core::input::split(arg.trim());
+            return set(home, name, value);
+        }
         "invoke.config" => invoke_win::launch::open(&home.root.to_string_lossy(), None).map_err(|e| anyhow!(e))?,
         "invoke.logs" => invoke_win::launch::open(&home.data_dir().join("logs").to_string_lossy(), None).map_err(|e| anyhow!(e))?,
         "invoke.reload" => invoke_win::ipc::send("reload").map_err(|e| anyhow!(e))?,
@@ -339,6 +353,33 @@ fn list(home_dir: &Path) -> Result<i32> {
     for (n, t) in invoke_core::model::BUILTINS {
         println!("  {n:<34} {t}");
     }
+    Ok(0)
+}
+
+fn show_settings(home_dir: &Path) -> Result<i32> {
+    let home = load_home(home_dir, false)?;
+    let all = invoke_core::settings::all(&home);
+    let width = all.iter().map(|s| s.name.chars().count()).max().unwrap_or(0) + 2;
+    let mut group = "";
+    for s in &all {
+        if s.group != group {
+            if !group.is_empty() {
+                println!();
+            }
+            println!("{}", s.group);
+            group = s.group;
+        }
+        println!("  {:<width$} {:<14} {}", s.name, s.value, s.detail);
+    }
+    println!();
+    println!("Change one with: invoke set <name> [on|off|value]");
+    Ok(0)
+}
+
+fn set(home: &Home, name: &str, value: &str) -> Result<i32> {
+    let change = invoke_core::settings::apply(home, name, value).map_err(|e| anyhow!(e))?;
+    // The running app reloads invoke.toml on its own when it changes.
+    println!("{}", change.headline());
     Ok(0)
 }
 

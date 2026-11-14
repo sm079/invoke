@@ -39,7 +39,7 @@ Turn on "Start with Windows" from the tray icon.
 
 ```
 home\
-  invoke.toml        hotkey, vars, environment cleanup, hotkeys
+  invoke.toml        settings, vars, environment cleanup, hotkeys
   aliases.toml       name = target
   commands\          one file per command; subfolders are groups
   tools\             one manifest per program, plus each tool's own config
@@ -72,6 +72,27 @@ Programs start from argument lists, never shell strings, so there's no
 quoting to get wrong. Steps can `run`, `script`, `open`, `mkdir`, `write`,
 `let`, `copy` and `confirm`; anything with an `if` belongs in a script.
 
+## Settings
+
+There's no settings window. Type `invoke.set` in the palette to list every
+setting with its current value; Enter on one flips it, and the palette stays
+open so you see the change straight away. Type a value to set it outright:
+
+```
+invoke.set translucent          frosted-glass palette and notices, on or off
+invoke.set theme dark           system, dark or light
+invoke.set hotkeys off          every shortcut in [hotkeys] (not the palette hotkey)
+invoke.set window.opacity off   just the shortcuts that run window.opacity
+invoke.set mouse.right-click    flip Alt+click as right-click
+```
+
+Each shortcut in `[hotkeys]` is switched by what it runs, so the two opacity
+keys go on and off together. `invoke set` does the same from a terminal, and
+`invoke.set` works as a hotkey target too (`"Ctrl+Alt+H" = "invoke.set hotkeys"`);
+those keys stay on when `hotkeys` is off, so one key can bring the rest back.
+Changes are written into `invoke.toml` with comments kept, and the app
+applies them as soon as the file changes.
+
 ## In the palette
 
 | Keys | Action |
@@ -98,6 +119,7 @@ invoke run --background <in>  hand it to the app as a job with notices
 invoke plan <input>           show what would happen
 invoke check [--update]       validate everything and check [[example]] plans
 invoke list                   commands and aliases
+invoke set [name] [value]     list settings, or change one
 invoke open [text]            show the palette, optionally with text typed in
 invoke tools list|sync|update|rollback|add
 invoke doctor                 run every tool's version check
@@ -132,7 +154,6 @@ palette, notices and tray.
 
 Not built yet, from the proposal:
 
-- Acrylic backdrop (the panel uses the solid Fluent surface colour).
 - Ghost completion, the Ctrl+K actions menu, argument fields and path mode.
 - Windows toast notifications for jobs that finish while the palette is hidden.
 - Automatic update checks on each tool's `update` schedule (`invoke tools update` is manual).

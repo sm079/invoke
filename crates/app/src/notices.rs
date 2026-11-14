@@ -24,6 +24,7 @@ pub struct Notices {
     timers: RefCell<HashMap<i32, slint::Timer>>,
     hwnd: Cell<isize>,
     next_hud: Cell<i32>,
+    glass: Cell<bool>,
 }
 
 impl Notices {
@@ -37,6 +38,32 @@ impl Notices {
             timers: RefCell::new(HashMap::new()),
             hwnd: Cell::new(0),
             next_hud: Cell::new(1_000_000),
+            glass: Cell::new(false),
+        }
+    }
+
+    pub fn hwnd(&self) -> isize {
+        self.hwnd.get()
+    }
+
+    /// Create and style the window offscreen, so the first notice shows
+    /// with its glass and shadow already in place.
+    pub fn prepare(&self) {
+        if self.hwnd.get() == 0 {
+            self.win.window().set_position(slint::PhysicalPosition::new(-32000, -32000));
+            if let Some(raw) = self.ensure_window()
+                && self.model.row_count() == 0
+            {
+                invoke_win::window::hide(raw);
+            }
+        }
+    }
+
+    /// Frosted glass, now and for the window once it exists.
+    pub fn set_glass(&self, on: bool, dark: bool) {
+        self.glass.set(on);
+        if self.hwnd.get() != 0 {
+            crate::app::set_glass(self.hwnd.get(), on, dark);
         }
     }
 
@@ -103,6 +130,7 @@ impl Notices {
             invoke_win::window::make_no_activate(raw);
             let dark = crate::app::with_app_ret(|a| a.dark.get()).unwrap_or(true);
             invoke_win::window::style_popup(raw, dark, true);
+            crate::app::set_glass(raw, self.glass.get(), dark);
             self.hwnd.set(raw);
         }
         Some(self.hwnd.get())

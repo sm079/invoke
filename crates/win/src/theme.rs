@@ -15,6 +15,18 @@ pub fn transparency_enabled() -> bool {
     read_dword(PERSONALIZE, "EnableTransparency").map(|v| v != 0).unwrap_or(true)
 }
 
+/// Energy saver (battery saver) is on. Windows turns blur effects off then.
+pub fn energy_saver_on() -> bool {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status).is_ok() && status.SystemStatusFlag == 1 }
+}
+
+/// Whether Windows will draw blur behind windows right now.
+pub fn blur_available() -> bool {
+    transparency_enabled() && !energy_saver_on()
+}
+
 /// Accent colour as Windows uses it for text and selection on the given
 /// background: AccentLight2 on dark, AccentDark1 on light.
 ///

@@ -15,6 +15,7 @@ pub const BUILTINS: &[(&str, &str)] = &[
     ("invoke.jobs", "Running and recent jobs"),
     ("invoke.logs", "Open the job log folder"),
     ("invoke.quit", "Quit Invoke"),
+    ("invoke.set", "Change a setting: translucency, theme, which shortcuts are on"),
     ("window.topmost", "Toggle always-on-top for the active window"),
     ("window.opacity", "Change the active window's opacity"),
     ("mouse.right-click", "Alt+click as right-click (hotkey only)"),
@@ -31,6 +32,18 @@ pub enum Theme {
     System,
     Dark,
     Light,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Dark, Theme::Light];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Dark => "dark",
+            Theme::Light => "light",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -62,6 +75,12 @@ pub struct Home {
     pub script_ps1: String,
     pub script_py: String,
     pub hotkeys: Vec<(String, String)>,
+    /// Frosted glass: palette and notices blur what's behind them.
+    pub translucent: bool,
+    /// `[shortcuts] enabled`: false switches off every `[hotkeys]` entry.
+    pub shortcuts_on: bool,
+    /// `[shortcuts] off`: hotkey targets that are switched off, lowercase.
+    pub shortcuts_off: Vec<String>,
     pub entries: Vec<Entry>,
     pub tools: IndexMap<String, Tool>,
     pub lock: Lock,
@@ -78,10 +97,24 @@ impl Home {
             script_ps1: "pwsh".into(),
             script_py: "uv".into(),
             hotkeys: Vec::new(),
+            translucent: false,
+            shortcuts_on: true,
+            shortcuts_off: Vec::new(),
             entries: Vec::new(),
             tools: IndexMap::new(),
             lock: Lock::default(),
         }
+    }
+
+    /// Whether a `[hotkeys]` entry running `input` is switched on. Shortcuts
+    /// that change settings ignore the master switch, so a key can turn the
+    /// rest back on.
+    pub fn shortcut_on(&self, input: &str) -> bool {
+        let target = crate::settings::target_of(input);
+        if self.shortcuts_off.contains(&target) {
+            return false;
+        }
+        self.shortcuts_on || target == "invoke.set"
     }
 
     pub fn find(&self, name: &str) -> Option<&Entry> {

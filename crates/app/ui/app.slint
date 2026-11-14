@@ -27,7 +27,11 @@ export struct Notice {
 export global Theme {
     in property <bool> dark: true;
     in property <color> accent: #60cdff;
+    // Frosted glass: the window's backdrop blurs what's behind it, and the
+    // panel colour lies over it thinly enough to let that show.
+    in property <bool> glass: false;
     out property <color> surface: dark ? #2b2d31 : #f9f9fb;
+    out property <color> panel: glass ? surface.with-alpha(dark ? 0.55 : 0.6) : surface;
     out property <color> layer: dark ? #ffffff12 : #0000000e;
     out property <color> layer2: dark ? #ffffff0a : #00000008;
     out property <color> stroke: dark ? #ffffff17 : #00000017;
@@ -248,7 +252,7 @@ export component PaletteWindow inherits Window {
     title: "Invoke";
     no-frame: true;
     always-on-top: true;
-    background: Theme.surface;
+    background: Theme.panel;
     width: 680px;
     height: layout.preferred-height;
     default-font-family: "Segoe UI Variable Text";
@@ -643,7 +647,7 @@ export component NoticeWindow inherits Window {
     title: "Invoke notices";
     no-frame: true;
     always-on-top: true;
-    background: Theme.surface;
+    background: Theme.panel;
     width: 360px;
     height: stack.preferred-height;
     default-font-family: "Segoe UI Variable Text";
