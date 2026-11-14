@@ -54,6 +54,8 @@ struct SettingsRaw {
     scripts: ScriptsRaw,
     #[serde(default)]
     hotkeys: IndexMap<String, String>,
+    #[serde(default)]
+    shortcuts: ShortcutsRaw,
 }
 
 #[derive(Deserialize)]
@@ -63,12 +65,33 @@ struct PaletteRaw {
     hotkey: String,
     #[serde(default)]
     theme: Theme,
+    #[serde(default)]
+    translucent: bool,
 }
 
 impl Default for PaletteRaw {
     fn default() -> Self {
-        PaletteRaw { hotkey: default_hotkey(), theme: Theme::System }
+        PaletteRaw { hotkey: default_hotkey(), theme: Theme::System, translucent: false }
     }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShortcutsRaw {
+    #[serde(default = "default_true")]
+    enabled: bool,
+    #[serde(default)]
+    off: Vec<String>,
+}
+
+impl Default for ShortcutsRaw {
+    fn default() -> Self {
+        ShortcutsRaw { enabled: true, off: Vec::new() }
+    }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Deserialize, Default)]
@@ -433,6 +456,9 @@ fn load_settings(root: &Path, home: &mut Home, diags: &mut Vec<Diagnostic>) {
     home.script_ps1 = raw.scripts.ps1;
     home.script_py = raw.scripts.py;
     home.hotkeys = raw.hotkeys.into_iter().collect();
+    home.translucent = raw.palette.translucent;
+    home.shortcuts_on = raw.shortcuts.enabled;
+    home.shortcuts_off = raw.shortcuts.off.iter().map(|s| s.trim().to_lowercase()).collect();
 
     let mut vars = IndexMap::new();
     for (k, v) in raw.vars {

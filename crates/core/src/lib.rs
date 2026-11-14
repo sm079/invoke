@@ -11,6 +11,7 @@ pub mod model;
 pub mod params;
 pub mod paths;
 pub mod plan;
+pub mod settings;
 pub mod starter;
 pub mod template;
 pub mod text;
