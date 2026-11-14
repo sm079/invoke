@@ -1,13 +1,9 @@
 //! Window utilities: focus, placement, always-on-top, opacity, DWM styling.
 
 use windows::Win32::Foundation::{COLORREF, POINT, RECT};
-use windows::Win32::Graphics::Dwm::{
-    DWMSBT_TRANSIENTWINDOW, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-    DwmExtendFrameIntoClientArea, DwmSetWindowAttribute,
-};
+use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint, MonitorFromWindow};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
-use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -161,14 +157,63 @@ pub fn style_popup(raw: isize, dark: bool, tool: bool) {
     }
 }
 
-/// Ask DWM for an acrylic backdrop behind a transparent client area.
-pub fn acrylic(raw: isize) -> bool {
+#[repr(C)]
+struct AccentPolicy {
+    state: u32,
+    flags: u32,
+    /// Tint as 0xAABBGGRR.
+    gradient: u32,
+    animation: u32,
+}
+
+#[repr(C)]
+struct CompositionData {
+    attribute: u32,
+    data: *mut core::ffi::c_void,
+    size: usize,
+}
+
+type SetWindowCompositionAttribute = unsafe extern "system" fn(windows::Win32::Foundation::HWND, *mut CompositionData) -> i32;
+
+/// Frosted glass: an acrylic blur of whatever is behind the window, seen
+/// through the parts it draws transparent, with `tint` (r, g, b, alpha) laid
+/// over the blur. `None` turns it off.
+///
+/// This is user32's SetWindowCompositionAttribute, which the shell uses for
+/// the same effect but doesn't document. Unlike the documented system
+/// backdrop it stays on when the window isn't active (notices never are),
+/// and it doesn't need the frame extended into the window, which makes DWM
+/// draw caption buttons over a frameless one. Windows draws it solid while
+/// transparency effects or energy saver are on.
+pub fn acrylic(raw: isize, tint: Option<(u8, u8, u8, u8)>) -> bool {
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows::core::{s, w};
+    const WCA_ACCENT_POLICY: u32 = 19;
+    const ACCENT_DISABLED: u32 = 0;
+    const ACCENT_ENABLE_ACRYLICBLURBEHIND: u32 = 4;
+    if !is_window(raw) {
+        return false;
+    }
     unsafe {
-        let h = hwnd(raw);
-        let margins = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-        let _ = DwmExtendFrameIntoClientArea(h, &margins);
-        let kind = DWMSBT_TRANSIENTWINDOW;
-        DwmSetWindowAttribute(h, DWMWA_SYSTEMBACKDROP_TYPE, &kind as *const _ as _, 4).is_ok()
+        let Ok(user32) = GetModuleHandleW(w!("user32.dll")) else { return false };
+        let Some(f) = GetProcAddress(user32, s!("SetWindowCompositionAttribute")) else { return false };
+        let set: SetWindowCompositionAttribute = std::mem::transmute(f);
+        let mut policy = match tint {
+            Some((r, g, b, a)) => AccentPolicy {
+                state: ACCENT_ENABLE_ACRYLICBLURBEHIND,
+                // Use the gradient colour as the tint.
+                flags: 2,
+                gradient: (a as u32) << 24 | (b as u32) << 16 | (g as u32) << 8 | r as u32,
+                animation: 0,
+            },
+            None => AccentPolicy { state: ACCENT_DISABLED, flags: 0, gradient: 0, animation: 0 },
+        };
+        let mut data = CompositionData {
+            attribute: WCA_ACCENT_POLICY,
+            data: &mut policy as *mut _ as *mut core::ffi::c_void,
+            size: std::mem::size_of::<AccentPolicy>(),
+        };
+        set(hwnd(raw), &mut data) != 0
     }
 }
 
