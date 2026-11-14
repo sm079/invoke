@@ -30,8 +30,15 @@ pub enum Source {
     System,
     /// `tag` (a glob) limits which releases count, e.g. `autobuild-*` to skip
     /// a rolling release whose files change under the same tag.
-    GitHub { repo: String, asset: String, tag: Option<String> },
-    Url { url: String, sha256: String },
+    GitHub {
+        repo: String,
+        asset: String,
+        tag: Option<String>,
+    },
+    Url {
+        url: String,
+        sha256: String,
+    },
 }
 
 impl Source {

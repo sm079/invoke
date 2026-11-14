@@ -376,11 +376,16 @@ impl Plan {
                         head.push_str(&format!("  ⚠ {e}"));
                     }
                     lines.push(head);
+                    let script = r.params_json.is_some();
                     if !r.base_args.is_empty() {
-                        lines.push(format!("     {}   (from the tool)", join_args(&r.base_args)));
+                        let from = if script { "how the script is started" } else { "from the tool" };
+                        lines.push(format!("     {}   ({from})", join_args(&r.base_args)));
                     }
                     if !r.args.is_empty() {
                         lines.push(format!("     {}", join_args(&r.args)));
+                    }
+                    if let Some(json) = r.params_json.as_deref().filter(|j| *j != "{}") {
+                        lines.push(format!("     parameters {json}"));
                     }
                 }
                 Step::Shell { script, cwd } => {
@@ -629,6 +634,19 @@ fn script_step(
     }
     base_args.extend(pass);
     let tool_def = tool.as_ref().and_then(|t| home.tools.get(t));
+
+    // Scripts can call any declared tool: its path is in INVOKE_TOOL_<NAME>,
+    // and downloaded tools come first on PATH, so the pinned version runs.
+    let mut env_all = scope.env_list(env);
+    let mut path_prepend = Vec::new();
+    for (name, t) in &home.tools {
+        if let Ok(p) = tools::resolve(t, &home.lock, &home.root, &home.vars) {
+            env_all.push((format!("INVOKE_TOOL_{}", name.to_uppercase().replace('-', "_")), Arg::text(p.to_string_lossy())));
+            if t.source.managed() {
+                path_prepend.extend(p.parent().map(Path::to_path_buf));
+            }
+        }
+    }
     Ok(RunStep {
         label,
         tool,
@@ -636,8 +654,8 @@ fn script_step(
         base_args,
         args: Vec::new(),
         cwd: scope.cwd(cwd)?,
-        env: scope.env_list(env),
-        path_prepend: Vec::new(),
+        env: env_all,
+        path_prepend,
         mode,
         progress: tool_def.and_then(|t| t.progress.clone()),
         count: None,
@@ -774,5 +792,22 @@ mode = "terminal"
         assert!(args.ends_with(&["-days".to_string(), "7".to_string(), "-dry".to_string()]), "{args:?}");
         assert!(args.contains(&"-NoProfile".to_string()));
         assert_eq!(r.params_json.as_deref(), Some(r#"{"days":"7","dry":true}"#));
+    }
+
+    #[test]
+    fn scripts_see_tools() {
+        let (_dir, home) = home_with(&[
+            ("tools/cmd.toml", "exe = \"cmd\"\n"),
+            ("tools/missing.toml", "exe = \"definitely-not-installed-xyz\"\n"),
+            ("commands/s/command.toml", "[[step]]\nscript = \"s.cmd\"\n"),
+            ("commands/s/s.cmd", "@echo off\n"),
+        ]);
+        let p = plan(&home, "s", &Context::default());
+        let Step::Run(r) = &p.steps[0] else { panic!() };
+        let names: Vec<&str> = r.env.iter().map(|(k, _)| k.as_str()).collect();
+        assert!(names.contains(&"INVOKE_TOOL_CMD"), "{names:?}");
+        assert!(!names.contains(&"INVOKE_TOOL_MISSING"), "{names:?}");
+        // System tools are already on PATH; only downloaded ones are added.
+        assert!(r.path_prepend.is_empty());
     }
 }
