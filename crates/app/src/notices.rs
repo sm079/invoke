@@ -24,6 +24,7 @@ pub struct Notices {
     timers: RefCell<HashMap<i32, slint::Timer>>,
     hwnd: Cell<isize>,
     next_hud: Cell<i32>,
+    glass: Cell<bool>,
 }
 
 impl Notices {
@@ -37,6 +38,15 @@ impl Notices {
             timers: RefCell::new(HashMap::new()),
             hwnd: Cell::new(0),
             next_hud: Cell::new(1_000_000),
+            glass: Cell::new(false),
+        }
+    }
+
+    /// Frosted glass, now and for the window once it exists.
+    pub fn set_glass(&self, on: bool, dark: bool) {
+        self.glass.set(on);
+        if self.hwnd.get() != 0 {
+            crate::app::set_glass(self.hwnd.get(), on, dark);
         }
     }
 
@@ -103,6 +113,7 @@ impl Notices {
             invoke_win::window::make_no_activate(raw);
             let dark = crate::app::with_app_ret(|a| a.dark.get()).unwrap_or(true);
             invoke_win::window::style_popup(raw, dark, true);
+            crate::app::set_glass(raw, self.glass.get(), dark);
             self.hwnd.set(raw);
         }
         Some(self.hwnd.get())

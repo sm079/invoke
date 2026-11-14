@@ -19,6 +19,9 @@ notify.workspace = true
 raw-window-handle = "0.6"
 slint = { version = "1.18", features = ["raw-window-handle-06", "unstable-winit-030"] }
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [build-dependencies]
 embed-resource = "3"
 slint-build = "1.18"
