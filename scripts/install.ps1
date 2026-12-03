@@ -50,7 +50,16 @@ if ($running) {
 Step "Copying programs to $dest"
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 foreach ($exe in $exes) {
-    Copy-Item (Join-Path $repo "target\release\$exe") $dest -Force
+    # Windows can keep an exe locked for a moment after its process exits.
+    for ($try = 1; ; $try++) {
+        try {
+            Copy-Item (Join-Path $repo "target\release\$exe") $dest -Force -ErrorAction Stop
+            break
+        } catch {
+            if ($try -ge 20) { throw }
+            Start-Sleep -Milliseconds 250
+        }
+    }
 }
 
 $HomeFolder = [IO.Path]::GetFullPath($HomeFolder)
