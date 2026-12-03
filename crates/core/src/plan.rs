@@ -166,6 +166,8 @@ struct Scope<'a> {
     ctx: &'a Context,
     input: &'a str,
     lets: IndexMap<String, String>,
+    /// A folder that `latest` found empty; the plan fails on it.
+    no_latest: std::cell::RefCell<Option<String>>,
 }
 
 impl Scope<'_> {
@@ -210,6 +212,15 @@ impl Scope<'_> {
                         text.push_str(&apply_filters(v, &ph.filters).as_text());
                         if ph.makes_unique() {
                             text = crate::text::unique_path(&expand_tilde(&text));
+                        }
+                        if ph.takes_latest() {
+                            let dir = expand_tilde(&text);
+                            match crate::text::newest_file(&dir) {
+                                Some(f) => text = f,
+                                None => {
+                                    self.no_latest.borrow_mut().get_or_insert(dir);
+                                }
+                            }
                         }
                     }
                     Looked::Absent => {}
@@ -506,7 +517,7 @@ pub fn build(home: &Home, entry: &Entry, args: &Args, ctx: &Context, input: &str
     if entry.needs_here && ctx.here.is_none() {
         return Err(PlanError::NeedsHere);
     }
-    let mut scope = Scope { home, args, ctx, input, lets: IndexMap::new() };
+    let mut scope = Scope { home, args, ctx, input, lets: IndexMap::new(), no_latest: Default::default() };
     let mut steps = Vec::new();
     for def in &entry.steps {
         match def {
@@ -570,6 +581,9 @@ pub fn build(home: &Home, entry: &Entry, args: &Args, ctx: &Context, input: &str
             },
         }),
     };
+    if let Some(dir) = scope.no_latest.take() {
+        return Err(PlanError::Template(format!("No files in {}", tilde(&dir))));
+    }
     Ok(Plan {
         name: entry.name.clone(),
         title: entry.title.clone(),
@@ -759,6 +773,32 @@ mode = "terminal"
             "mkdir {home}\\.state\\atlas_01\nwrite {home}\\.state\\atlas_01\\NOTES.md (17 chars)\nrun claude [terminal] cwd={home}\\.state\\atlas_01 \"Read NOTES.md\""
         );
         assert!(p.outcome().starts_with("Run claude in a terminal"));
+    }
+
+    #[test]
+    fn latest_file_in_folder() {
+        let (_dir, home) = home_with(&[(
+            "commands/last.toml",
+            r"[[step]]
+let = { shots = '{data}\shots' }
+[[step]]
+copy = '{shots|latest}'
+",
+        )]);
+        let shots = home.data_dir().join("shots");
+        std::fs::create_dir_all(&shots).unwrap();
+        let err = build(&home, home.find("last").unwrap(), &Args::new(), &Context::default(), "last").unwrap_err();
+        assert!(err.to_string().starts_with("No files in"), "{err}");
+
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+        for name in ["b.png", "a.png"] {
+            std::fs::write(shots.join(name), "").unwrap();
+        }
+        std::fs::File::options().write(true).open(shots.join("b.png")).unwrap().set_modified(old).unwrap();
+        std::fs::create_dir(shots.join("newer-folder")).unwrap();
+        let p = plan(&home, "last", &Context::default());
+        let Step::Copy(copied) = &p.steps[0] else { panic!() };
+        assert_eq!(copied, &shots.join("a.png").to_string_lossy());
     }
 
     #[test]

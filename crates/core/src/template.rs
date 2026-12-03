@@ -28,6 +28,7 @@ pub enum Filter {
     Unique,
     Url,
     Lower,
+    Latest,
     Join(String),
 }
 
@@ -118,10 +119,11 @@ impl Placeholder {
                 ("unique", None) => Filter::Unique,
                 ("url", None) => Filter::Url,
                 ("lower", None) => Filter::Lower,
+                ("latest", None) => Filter::Latest,
                 ("join", Some(sep)) => Filter::Join(sep.to_string()),
                 ("join", None) => Filter::Join(" ".to_string()),
                 _ => {
-                    let known = ["filename", "unique", "url", "lower", "join"];
+                    let known = ["filename", "unique", "url", "lower", "latest", "join"];
                     let hint = known
                         .iter()
                         .map(|k| (strsim::levenshtein(name, k), *k))
@@ -129,7 +131,7 @@ impl Placeholder {
                         .min()
                         .map(|(_, k)| format!(" Did you mean “{k}”?"))
                         .unwrap_or_default();
-                    return Err(format!("“{name}” isn't a filter.{hint} Filters: filename, unique, url, lower, join."));
+                    return Err(format!("“{name}” isn't a filter.{hint} Filters: filename, unique, url, lower, latest, join."));
                 }
             });
         }
@@ -149,6 +151,12 @@ impl Placeholder {
     pub fn makes_unique(&self) -> bool {
         self.filters.contains(&Filter::Unique)
     }
+
+    /// `latest` treats the whole text up to the end of this placeholder as a
+    /// folder and replaces it with the newest file in it.
+    pub fn takes_latest(&self) -> bool {
+        self.filters.contains(&Filter::Latest)
+    }
 }
 
 /// Apply filters in order. `join` turns a list into text; the others apply
@@ -166,8 +174,9 @@ pub fn apply_filters(value: Value, filters: &[Filter]) -> Value {
 fn apply_one(f: &Filter, s: &str) -> String {
     match f {
         Filter::Filename => text::sanitize_file_name(s),
-        // Applied to the whole text before it; see `Placeholder::makes_unique`.
-        Filter::Unique => s.to_string(),
+        // Applied to the whole text before it; see `Placeholder::makes_unique`
+        // and `Placeholder::takes_latest`.
+        Filter::Unique | Filter::Latest => s.to_string(),
         Filter::Url => text::uri_encode(s),
         Filter::Lower => s.to_lowercase(),
         Filter::Join(_) => s.to_string(),
@@ -206,6 +215,7 @@ mod tests {
         assert!(Template::parse("oops}").unwrap_err().contains("Unmatched"));
         assert!(Template::parse("{q|ulr}").unwrap_err().contains("Did you mean “url”"));
         assert!(Template::parse("{}").unwrap_err().contains("Empty"));
+        assert!(Template::parse("{d|lates}").unwrap_err().contains("Did you mean “latest”"));
     }
 
     #[test]

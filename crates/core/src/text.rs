@@ -47,6 +47,19 @@ pub fn unique_path(path: &str) -> String {
     (1..).map(|i| format!("{path}_{i:02}")).find(|p| !std::path::Path::new(p).exists()).expect("an unused suffix exists")
 }
 
+/// The most recently modified file directly inside `dir`, if there is one.
+pub fn newest_file(dir: &str) -> Option<String> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let meta = e.metadata().ok()?;
+            meta.is_file().then(|| (meta.modified().ok(), e.path()))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)))
+        .map(|(_, p)| p.to_string_lossy().into_owned())
+}
+
 /// Quote one argument for a Windows command line (CommandLineToArgvW rules).
 pub fn quote_arg(s: &str) -> String {
     if !s.is_empty() && !s.chars().any(|c| c.is_whitespace() || c == '"') {

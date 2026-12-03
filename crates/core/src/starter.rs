@@ -12,6 +12,7 @@ macro_rules! starter {
 pub const FILES: &[(&str, &str)] = starter!(
     "invoke.toml",
     "aliases.toml",
+    "commands/scp.toml",
     "tools/yt-dlp.toml",
     "tools/yt-dlp.conf",
     "tools/gallery-dl.toml",

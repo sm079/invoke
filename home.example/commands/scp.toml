@@ -1,0 +1,8 @@
+title = "Copy latest screenshot path"
+help  = "Puts the full path of the newest file in your Screenshots folder on the clipboard."
+
+[[step]]
+let = { shots = '~\Pictures\Screenshots' }
+
+[[step]]
+copy = '{shots|latest}'
