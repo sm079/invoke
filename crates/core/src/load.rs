@@ -465,6 +465,11 @@ fn load_settings(root: &Path, home: &mut Home, diags: &mut Vec<Diagnostic>) {
         let line = line_hint(&text, &format!("{k} ")).or_else(|| line_hint(&text, &format!("{k}=")));
         let scope = Scope { vars: &vars, locals: Vec::new(), allow_secret: false, allow_context: false };
         match scope.template(&v) {
+            Ok(t) if t.placeholders().any(|p| p.takes_latest()) => diags.push(Diagnostic::new(
+                &path,
+                line,
+                "“latest” can't be used in [vars]: it would be read once, at load. Use it in a step.",
+            )),
             Ok(t) => {
                 let rendered = expand_tilde(&render_static(&t, root, &vars));
                 vars.insert(k, rendered);
