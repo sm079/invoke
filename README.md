@@ -2,6 +2,8 @@
 
 A small launcher for Windows.
 
+![Invoke](assets/screenshot.png)
+
 Aliases, commands and the tools they run all live in one folder of TOML
 files. The same commands work from the palette, from `invoke run`, or straight
 from a terminal.
